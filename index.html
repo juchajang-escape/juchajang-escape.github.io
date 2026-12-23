@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><title>주차장 탈출 프로토타입</title>
+<html lang="ko"><head><meta charset="utf-8"><title>주차장 탈출</title>
 <meta name="claude:search" content="주차장 탈출: 운전석 시점의 3D 모바일 게임. 붐비는 지하주차장에서 층을 뽑고, 누르면 가고 떼면 멈추며 끼어드는 차를 막거나 틈으로 들어가 정해진 출구로 지상까지 올라간다. Parking garage escape driving game, first-person cockpit view.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@500;700&display=swap">
@@ -1585,7 +1585,7 @@ function hudDom(dt){
 
 // --- 진행 ---
 const card=$('#card');
-function menu(){state='menu';card.innerHTML=`<small>프로토타입</small><h1>주차장 탈출</h1><p>누르면 직진, 떼면 브레이크.<br>통로 입구와 지상 앞 2차선에서는<br>누른 채 좌우로 밀어 핸들을 돌려요.<br>오르막에 타면 지상까지 쭉! 층마다 나오는 차를 막으세요.<br>껴주면 동승자가 화내고, 부딪히면 끝나요.</p><button class="go">층 뽑고 출발</button>`;card.className='on';card.querySelector('.go').onclick=()=>{audio();spin()}}
+function menu(){state='menu';card.innerHTML=`<h1>주차장 탈출</h1><p>누르면 직진, 떼면 브레이크.<br>통로 입구와 지상 앞 2차선에서는<br>누른 채 좌우로 밀어 핸들을 돌려요.<br>오르막에 타면 지상까지 쭉! 층마다 나오는 차를 막으세요.<br>껴주면 동승자가 화내고, 부딪히면 끝나요.</p><button class="go">층 뽑고 출발</button>`;card.className='on';card.querySelector('.go').onclick=()=>{audio();spin()}}
 // 층과 나가야 할 출구를 차례로 뽑는다
 function spin(){state='spin';card.className='on solid';const f=4+Math.floor(Math.random()*5),x=1+Math.floor(Math.random()*2),hs=Object.keys(STARTS),hk=hs[Math.floor(Math.random()*hs.length)],at=Math.round((STARTS[hk][0]+Math.random()*(STARTS[hk][1]-STARTS[hk][0]))/5)*5,wr=Math.random(),sky=wr<.4?'clear':wr<.7?'rain':'snow';card.innerHTML='<small>내 차가 있는 층은</small><div class="slot">B8</div><p class="msg">&nbsp;</p><div class="exit"><small>오늘 나가야 할 출구는</small><b>?</b><span>&nbsp;</span></div><div class="wx"><div><small>출발 시간</small><b>?</b><span>&nbsp;</span></div><div><small>바깥 날씨</small><b>?</b><span>&nbsp;</span></div></div>';const A=s=>card.querySelector(s),e=A('.slot'),b=A('.exit b');
   const roll=(n,set,done)=>{let i=0;const k=()=>{set(i>=n,i);tone(500+i*14,.03,.03,'triangle');if(i++<n)setTimeout(k,45+i*i*.8);else{tone([660,990],.2,.05,'triangle');done()}};k()};

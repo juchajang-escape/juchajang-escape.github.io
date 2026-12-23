@@ -443,7 +443,7 @@ function hudDom(dt){
 
 // --- 진행 ---
 const card=$('#card');
-function menu(){state='menu';card.innerHTML=`<small>프로토타입</small><h1>주차장 탈출</h1><p>누르면 직진, 떼면 브레이크.<br>통로 입구와 지상 앞 2차선에서는<br>누른 채 좌우로 밀어 핸들을 돌려요.<br>오르막에 타면 지상까지 쭉! 층마다 나오는 차를 막으세요.<br>껴주면 동승자가 화내고, 부딪히면 끝나요.</p><button class="go">층 뽑고 출발</button>`;card.className='on';card.querySelector('.go').onclick=()=>{audio();spin()}}
+function menu(){state='menu';card.innerHTML=`<h1>주차장 탈출</h1><p>누르면 직진, 떼면 브레이크.<br>통로 입구와 지상 앞 2차선에서는<br>누른 채 좌우로 밀어 핸들을 돌려요.<br>오르막에 타면 지상까지 쭉! 층마다 나오는 차를 막으세요.<br>껴주면 동승자가 화내고, 부딪히면 끝나요.</p><button class="go">층 뽑고 출발</button>`;card.className='on';card.querySelector('.go').onclick=()=>{audio();spin()}}
 // 층과 나가야 할 출구를 차례로 뽑는다
 function spin(){state='spin';card.className='on solid';const f=4+Math.floor(Math.random()*5),x=1+Math.floor(Math.random()*2),hs=Object.keys(STARTS),hk=hs[Math.floor(Math.random()*hs.length)],at=Math.round((STARTS[hk][0]+Math.random()*(STARTS[hk][1]-STARTS[hk][0]))/5)*5,wr=Math.random(),sky=wr<.4?'clear':wr<.7?'rain':'snow';card.innerHTML='<small>내 차가 있는 층은</small><div class="slot">B8</div><p class="msg">&nbsp;</p><div class="exit"><small>오늘 나가야 할 출구는</small><b>?</b><span>&nbsp;</span></div><div class="wx"><div><small>출발 시간</small><b>?</b><span>&nbsp;</span></div><div><small>바깥 날씨</small><b>?</b><span>&nbsp;</span></div></div>';const A=s=>card.querySelector(s),e=A('.slot'),b=A('.exit b');
   const roll=(n,set,done)=>{let i=0;const k=()=>{set(i>=n,i);tone(500+i*14,.03,.03,'triangle');if(i++<n)setTimeout(k,45+i*i*.8);else{tone([660,990],.2,.05,'triangle');done()}};k()};
