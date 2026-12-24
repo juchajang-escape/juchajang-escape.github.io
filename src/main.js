@@ -386,7 +386,7 @@ let fc=0,warmN=0;function draw(dt){fc++;
   if(!sim)return;const me=sim.me;blinkT+=dt;const lit=(blinkT*1.5%1)<.5;
   const wz=p=>-p; // p가 커지면 앞(-z)
   join3();const out=place==='exitRun',mw=sim.world(me);if(prep.length&&fc%9===0)prep.shift()();
-  const all=[...sim.A,...sim.off,...sim.ops,...sim.ex,...(sim.low||[])];for(const c of[sim.back,sim.ev,sim.F,sim.tail])if(c)all.push(c);if(sim.mode==='exitRun')all.push(...sim.B,...sim.C);
+  const all=[...sim.A,...sim.C,...sim.off,...sim.ops,...sim.ex,...(sim.low||[])];for(const c of[sim.back,sim.ev,sim.F,sim.tail])if(c)all.push(c);if(sim.mode==='exitRun')all.push(...sim.B);
   const seen=new Set();
   for(const c of all){if(seen.has(c.id))continue;const w=sim.world(c);if(!w||Math.hypot(w.lat-mw.lat,w.p-mw.p)>(sim.floor&&!c.low?58:42))continue;seen.add(c.id);const v=view(c);
     v.G.position.set(w.lat,w.y,wz(w.p));v.G.rotation.order='YXZ';if(c.honk>0&&sim.duel)v.G.position.x+=Math.sin(blinkT*60)*.004;v.G.rotation.y=w.yaw;v.G.rotation.x=w.pit+(c.dip=(c.dip||0)+((c.brake&&c.v>.3?-.012:0)-(c.dip||0))*Math.min(1,dt*7));
@@ -415,7 +415,7 @@ let fc=0,warmN=0;function draw(dt){fc++;
   rcam.position.set(pos.x,2*y0-pos.y,pos.z);rcam.up.set(up.x,-up.y,up.z);rcam.lookAt(pos.x+dir.x,2*y0-(pos.y+dir.y),pos.z+dir.z);rcam.projectionMatrix.makePerspective(...frus(cam,34));rcam.updateMatrixWorld();rcam.matrixWorldInverse.copy(rcam.matrixWorld).invert();
   uRef.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(rcam.projectionMatrix).multiply(rcam.matrixWorldInverse);
   R.setRenderTarget(RT);R.clear();R.render(S,rcam);floor.visible=hallF.visible=true}
-  mcam.position.set(mw.lat+.1*c+1.4*s,tm[0]+1.36-1.4*Math.sin(tm[1]),mz-.1*s+1.4*c);mcam.rotation.set(-.035-tm[1],Math.PI+mw.yaw,0,'YXZ');if(fc%4===1){uOn.value=0;R.setRenderTarget(MRT);R.clear();R.render(S,mcam)}if(fc%4===2)sideView(sideM[0]);if(fc%4===0)sideView(sideM[1]);uOn.value=wetR;glassFx(dt);
+  mcam.position.set(mw.lat+.1*c+1.4*s,tm[0]+1.72-1.4*Math.sin(tm[1]),mz-.1*s+1.4*c);mcam.rotation.set(-.062-tm[1],Math.PI+mw.yaw,0,'YXZ');if(fc%4===1){uOn.value=0;R.setRenderTarget(MRT);R.clear();R.render(S,mcam)}if(fc%4===2)sideView(sideM[0]);if(fc%4===0)sideView(sideM[1]);uOn.value=wetR;glassFx(dt);
   R.setRenderTarget(null);cab.visible=true;R.clear();R.render(S,cam);R.clearDepth();R.render(hud,hcam);
 }
 function frus(c,far){const t=c.near*Math.tan(c.fov*Math.PI/360),r=t*c.aspect;return[-r,r,t,-t,c.near,far]}
