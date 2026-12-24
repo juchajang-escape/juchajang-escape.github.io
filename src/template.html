@@ -47,11 +47,15 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}button:focus-visible{o
 @media(max-height:560px){#card{gap:7px;padding:12px}#card .slot{font-size:22vh}.exit{padding:6px 22px}.exit b{font-size:10vh}.exit span{font-size:17px}.wx div{padding:5px 12px}.wx b{font-size:24px}}
 .go{padding:13px 40px 11px;border-radius:16px;background:#e2462f;font:27px "Do Hyeon"}.go:hover{background:#f0553d}
 .slot{font:min(38vw,190px)/1 "Do Hyeon"}
+#card .new{padding:6px 18px 4px;border-radius:12px;background:#ffd84a;color:#16181b;font:23px "Do Hyeon"}
+.rec{width:min(100%,430px)}#card .rec small{font-size:13px}.rec ol{display:flex;gap:6px;margin-top:6px;padding:0;list-style:none}.rec li{flex:1;min-width:0;padding:6px 0 5px;border-radius:12px;background:#1b2229}#card .rec li.now{box-shadow:inset 0 0 0 2px #ffd84a}.rec i{display:inline-block;padding:2px 9px 0;border-radius:7px;font:normal 15px/1.3 "Do Hyeon";color:#fff}#card .rec li b{margin-top:3px;font:400 20px/1.2 "Do Hyeon";color:#fff}#card .rec li b.none{font-size:15px;line-height:24px;color:#7f8b95}
 #card ul{display:flex;gap:min(6vw,34px);list-style:none;padding:8px 0;font-size:14px;font-weight:700;color:#b9c3cc}#card li b{display:block;font:400 42px/1.1 "Do Hyeon";color:#fff}
 .stamp{padding:6px 18px 4px;border:4px solid #ff6a55;border-radius:10px;color:#ff6a55;font:26px "Do Hyeon";transform:rotate(-7deg)}
 #snd{position:fixed;left:14px;bottom:max(14px,env(safe-area-inset-bottom));padding:8px 12px;border-radius:10px;background:#0007;font-size:13px;font-weight:700;color:#d5dce2;z-index:3}
 #err{position:fixed;inset:0;display:none;place-items:center;padding:30px;text-align:center;background:#0c0e10}
 @media(max-height:480px) and (min-aspect-ratio:1/1){#card:has(.sec){gap:4px;padding:8px}#card:has(.sec) h1{font-size:38px}#card:has(.sec) .ttl{font-size:20px}#card .sec b{font-size:30px}#card:has(.sec) p{font-size:14px;margin:0}#card:has(.sec) ul{padding:2px 0;margin:0}#card li b{font-size:28px}#card:has(.sec) .stamp{position:absolute;right:5vw;top:42%;font-size:20px}#card:has(.sec) .go{padding-top:8px;padding-bottom:8px}}
+@media(max-height:700px) and (max-aspect-ratio:1/1){#card:has(.sec){gap:8px;padding:14px}#card:has(.sec) h1{font-size:44px}#card:has(.sec) .ttl{font-size:22px}#card .sec b{font-size:36px}#card:has(.sec) p{font-size:15px}#card:has(.sec) ul{padding:2px 0}#card li b{font-size:32px}#card .new{font-size:18px;padding:4px 14px 2px}#card .rec li b{font-size:18px}}
+@media(max-height:480px) and (min-aspect-ratio:1/1){#card:not(:has(.sec)) h1{font-size:40px}#card:not(:has(.sec)) p{font-size:14px;line-height:1.4}.rec ol{margin-top:2px}.rec li{display:flex;align-items:center;justify-content:center;gap:6px;padding:3px 0}#card .rec li b{margin:0;font-size:16px}#card .new{font-size:18px;padding:3px 14px 1px}.go{padding:8px 34px 6px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 </head><body>

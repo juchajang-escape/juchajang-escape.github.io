@@ -21,7 +21,7 @@ export const TYPES = { // near: 내 차가 이만큼 떨어져 있어야 나온�
   rush:  {n:'급한형',   g:2, near:1.1, need:2.4, rate:.66, brave:.7, gap:.7,  lag:.05, blink:.4},
 };
 // 난폭함: 끼어드는 차가 노리는 틈(near·need, 작을수록 좁은 틈에도 들이댄다), 들어오는 빠르기(rate), 망설이는 시간(cue), 다음 차까지 쉬는 시간(every), 사나운 운전자 비율(mix)
-export const WILD={near:.78,rate:1.18,cue:.82,every:.84,mix:.42};
+export const WILD={near:.84,rate:1.13,cue:.87,every:.89,mix:.33};
 for(const k in TYPES)if(k!=='yield'){const t=TYPES[k];t.near*=WILD.near;t.need=Math.max(1.5,t.need*(1+WILD.near)/2);t.rate*=WILD.rate;t.brave=Math.min(1,t.brave+(1-WILD.near)*.6)}
 export const DIFF = {
   easy:{n:'하', s:'평일 오전',     mix:[40,35,25], cue:.95, drain:.50, dens:.60, every:[3.2,4.8], flow:4.0, duel:.2, tol:1.4, wide:1.7, pity:2.5},
@@ -29,7 +29,7 @@ export const DIFF = {
   hard:{n:'상', s:'크리스마스이브', mix:[10,25,65], cue:.5,  drain:1.2, dens:1,   every:[1.4,2.4], flow:4.4, duel:.7, tol:.7,  wide:1.2, pity:6},
 };
 // 전체 난이도. help: 앞차에 붙을 때 속도를 덜어 주는 정도(클수록 덜 도와준다), drain: 인내심이 닳는 빠르기(by: 출발 층별. 깊을수록 오래 걸리므로 천천히), floor: 가장 쉬울 때의 단계
-export const HARD={help:9,drain:1.2,hurt:1.4,min:1,by:{3:1.2,4:.81,5:.73,6:.675,7:.65,8:.59}};
+export const HARD={help:9,drain:1.2,hurt:1.4,min:1,by:{3:1.2,4:.83,5:.63,6:.54,7:.53,8:.45}};
 // 난이도는 고르지 않는다. 0(한산)~2(지옥) 사이를 게임이 알아서 오간다.
 export function blend(lv){const x=clamp(lv,0,2),a=x<1?DIFF.easy:DIFF.mid,b=x<1?DIFF.mid:DIFF.hard,t=x<1?x:x-1,m=(p,q)=>Array.isArray(p)?p.map((v,i)=>v+(q[i]-v)*t):p+(q-p)*t,o={};for(const k in a)if(k!=='n'&&k!=='s')o[k]=m(a[k],b[k]);o.cue*=WILD.cue;o.every=o.every.map(v=>v*WILD.every);const g=o.mix,w=WILD.mix;o.mix=[g[0]*(1-w),g[1]*(1-w*.4),0];o.mix[2]=100-o.mix[0]-o.mix[1];return o}
 export const EXITS = {1:{n:'1번 출구',to:'영통·동탄',home:'영통'}, 2:{n:'2번 출구',to:'호매실·광교·의왕',home:'광교'}};
@@ -90,6 +90,8 @@ export function extent(o,L,W,half=1.02){
 // 두 차가 닿았는지(기울어진 네모끼리)
 function touch(a,b){const X=[(a.L||ME.L)/2,(a.W||ME.W)/2-.05],Y=[b.L/2,b.W/2-.05],f=[-Math.sin(a.yaw),Math.cos(a.yaw)],g=[-Math.sin(b.yaw||0),Math.cos(b.yaw||0)],dx=b.lat-a.lat,dy=b.p-a.p;
   for(const[u,v]of[f,[f[1],-f[0]],g,[g[1],-g[0]]])if(Math.abs(dx*u+dy*v)>=X[0]*Math.abs(f[0]*u+f[1]*v)+X[1]*Math.abs(f[1]*u-f[0]*v)+Y[0]*Math.abs(g[0]*u+g[1]*v)+Y[1]*Math.abs(g[1]*u-g[0]*v))return false;return true}
+// 오르막에서 앞차가 서는 일. none: 안 설 확률(출발 층이 한 층 깊어질 때마다 deep만큼 늘린다. 지나는 오르막이 많아서다), two: 두 번 설 확률, t: 서 있는 시간, roll: 다시 출발할 때 뒤로 밀릴 확률, near: 내가 이만큼 다가가면 다시 움직일 준비를 한다. 차단기를 막 지난 첫 오르막에서는 꼭 선다
+export const HILL={none:.2,deep:.115,two:.2,t:[.6,1.7],roll:.45,near:5.8};
 const KEEP=-2.9; // 나오는 길목 앞에서 기다리는 자리
 export class Sim {
   constructor({level=.8, home, at=840, sky='clear', floor=5, rnd=Math.random, models, pick, say=()=>{}, on=()=>{}, forceDuel=false}){
@@ -222,7 +224,7 @@ export class Sim {
     const a=want>c.v?Math.min(3.4*dt,want-c.v):Math.max(-7.5*dt,want-c.v);c.brake=a<-.004||want<.15;c.v=Math.max(0,c.v+a);
     let d=c.v*dt;if(gap-d<.25)d=Math.max(0,Math.min(d,gap-.25));c.p+=d;c.moved=d;
   }
-  queue(Q,w,dt){const ex=this.mode==='exitRun',G=this.gp;if(!ex)this.flow(Q,this.info,dt);for(let i=Q.length-1;i>=0;i--){const c=Q[i],n=ex?Q[i+1]:this.ahead(Q[i+1]);if(c.side)continue;if(G!==null&&!c.paid&&c.p+c.L/2<G+.2){const u=G-.6+c.gapWant,m=n?n.p-n.L/2:1e9;if(u<m){this.drive(c,u,Math.max(w,3),dt,5.8);continue}}if(c.halt>0){c.halt-=dt;c.v=Math.max(0,c.v-6*dt);c.moved=c.v*dt;c.p+=c.moved;c.brake=true;if(c.halt<=0){c.slip=.7;this.on('roll',c);this.say('slide')}continue}if(c.slip>0){c.slip-=dt;if(c.p-c.L/2-this.me.front>.24)c.p-=.85*dt;c.v=c.moved=0;c.brake=true;continue}const m=this.mode==='cruise'&&this.ops.find(o=>o.mouth&&o.st!=='done');const sl=ex&&Q===this.B?this.sideLim(c):1e9;this.drive(c,Math.min(n?n.p-n.L/2:1e9,sl),n||sl<1e8?9:w,dt,m&&c.p>m.op-9?3:5.8)}}
+  queue(Q,w,dt){const ex=this.mode==='exitRun',G=this.gp;if(!ex)this.flow(Q,this.info,dt);for(let i=Q.length-1;i>=0;i--){const c=Q[i],n=ex?Q[i+1]:this.ahead(Q[i+1]);if(c.side)continue;if(G!==null&&!c.paid&&c.p+c.L/2<G+.2){const u=G-.6+c.gapWant,m=n?n.p-n.L/2:1e9;if(u<m){this.drive(c,u,Math.max(w,3),dt,5.8);continue}}if(c.halt>0){c.halt-=dt;c.v=Math.max(0,c.v-6*dt);c.moved=c.v*dt;c.p+=c.moved;c.brake=true;if(c.halt<=0){if(c.noslip)c.noslip=false;else{c.slip=.7;this.on('roll',c);this.say('slide')}}continue}if(c.slip>0){c.slip-=dt;if(c.p-c.L/2-this.me.front>.24)c.p-=.85*dt;c.v=c.moved=0;c.brake=true;continue}const m=this.mode==='cruise'&&this.ops.find(o=>o.mouth&&o.st!=='done');const sl=ex&&Q===this.B?this.sideLim(c):1e9;this.drive(c,Math.min(n?n.p-n.L/2:1e9,sl),n||sl<1e8?9:w,dt,m&&c.p>m.op-9?3:5.8)}}
   crash(c,why){if(this.over)return;this.over={ok:false,why,car:c};this.on('crash',c)}
   hurt(n){this.pat=clamp(this.pat-n*HARD.hurt,0,100)}
   // 지금 속도에서 알아채고(0.45초) 멈출 때까지 가는 거리
@@ -236,6 +238,7 @@ export class Sim {
     const me=this.me;this.t+=dt;this.sec=(this.sec||0)+dt;const h=slotAt(this.clock);if(h!==this.hour){this.hour=h;this.on('slot',h);this.say('to_'+h.k)}this.kt-=dt;this.soft-=dt;if(this.pat<30)this.adj(-.02*dt);this.rel=hold?0:this.rel+dt;this.hold=hold;this.hurt(HARD.drain*HARD.by[this.start]*this.D.drain*(this.jam>0?.7:1)*dt*(this.link&&(this.climb?this.mode==='join'&&this.me.q<-.4:this.me.p<0)?0:1));
     if(this.mode!=='exitRun')this.prune();
     const wa=this.wave(this.wa,dt),wb=this.wave(this.wb,dt),was=this.touch;
+    if(this.crossing||this.mode==='exitRun')this.grade();
     this[this.mode](dt,hold,wa,wb);if(this.mode==='cruise'&&!this.A.length)this.A.push(this.farCar()); // 앞차가 모두 출구로 빠져도 줄은 비지 않게
    
     const k=this.link;if(k&&!k.swapped&&!this.over){this.flow(k.A,k.old,dt,k.x);for(let i=k.A.length-1;i>=0;i--){const c=k.A[i];if(!c.on||c.side)continue;const n=k.A[i+1]; // 꺾지 않고 더 가는 차들
@@ -476,17 +479,25 @@ export class Sim {
     this.me={p:k.d+z,v:this.me.v,pitch:this.me.pitch,lat:0,yaw:0,front:k.d+z+ME.L/2};this.A=[];if(k.w){k.w.p=k.dw+z;this.A.push(k.w)}for(const[c,d]of k.ws){c.p=d+z;this.A.push(c)}let p=7.4;for(let i=0;i<5;i++){this.A.push(this.car(p));p+=5.6+this.r(.6,2)}this.back=k.b||this.car(0);this.back.p=(k.b?k.db:k.d-7)+z;
     this.ops=[];this.bays=new Set([2]); // 층 입구는 하나. 두 대가 줄 서 있고, 앞의 차가 들어가면 다음 차가 바로 이어서 나온다
     for(const i of[0,1]){const c=this.car(0,{});if(c.type==='yield'||c.type==='novice'){c.type='sneak';c.T=TYPES.sneak}const q=i?-5.7/ARC:.03;Object.assign(c,pose(q,2*BAY),{q,op:2*BAY,st:i?'line':'wait',cue:0,sig:!i||this.rnd()<c.T.blink,mouth:1,barge:this.rnd()<BARGE});if(c.barge)c.sig=false;this.ops.push(c)}
-    this.setInfo();this.flow(this.A,this.info,0);
+    this.setInfo();this.flow(this.A,this.info,0);this.hills(!!k.old.gs);
     this.on('land',this.floor);
   }
-  goUp(x,auto){
-    if(!auto||this.route||this.floor<=3)this.route=x;if(this.floor>3){this.floor--;this.adj(.05);this.on('ramp',this.floor);this.land(x);return}
+  goUp(x,through){
+    if(!through||this.route||this.floor<=3)this.route=x;if(this.floor>3){this.floor--;this.adj(.05);this.on('ramp',this.floor);this.land(x);return}
     this.enter(x);this.exit=x;this.mid=false;this.sg=x===1?1:-1;this.mode='exitRun';this.floor=0;this.climb=false;this.luck();const k=this.link,z=PE-k.P.L;
     this.me={p:k.d+z,v:this.me.v,pitch:this.me.pitch,lat:0,yaw:0,front:k.d+z+ME.L/2};this.A=[];if(k.w){k.w.p=k.dw+z;this.A.push(k.w)}for(const[c,d]of k.ws){c.p=d+z;this.A.push(c)}this.B=[];this.C=[];this.ev=null;this.la=0;this.mid0=LANE*this.sg/2;this.lanes=0;this.zone=0;this.wheel=0;
     this.sun=0;let p=2;for(let i=0;i<7;i++){this.A.push(this.car(p));const g=this.loose(this.A.at(-1),.25);p+=5.6+Math.max(g,this.r(.6,2))}p=9;for(let i=0;i<6;i++){const c=this.car(p,{lat:LANE*this.sg});this.B.push(c);p+=5.6+Math.max(this.loose(c,.45),this.r(.6,2.4))}
-    this.back=k.b||this.car(0);this.back.p=(k.b?k.db:k.d-7)+z;this.next=.7;this.info={...this.info,fid:++this.fid,floor:0};this.goal=34;this.skid=this.sky!=='snow'?[]:this.rnd()<.6?[this.r(1.2,3),this.r(6,8.5)]:[this.r(1.5,6)];this.on('exit',x);
+    this.back=k.b||this.car(0);this.back.p=(k.b?k.db:k.d-7)+z;this.next=.7;this.info={...this.info,fid:++this.fid,floor:0};this.goal=34;this.hills(!!k.old.gs);this.skid=this.sky!=='snow'?[]:this.rnd()<.6?[this.r(1.2,3),this.r(6,8.5)]:[this.r(1.5,6)];this.on('exit',x);
     if(x!==this.home){this.t+=12;this.hurt(20);this.say('wrong');this.on('wrong')}else this.say('right');
   }
+  // 층 사이 오르막: 굽이를 돌면 앞차가 서 있다. 내가 뒤에 다가가야 잠시 뒤 다시 움직인다. 두 번이면 조금 더 가서 또 선다
+  hills(first){const P=this.link.P,z=PE-P.L,D=P.L-P.dm,u=this.rnd(),none=HILL.none+HILL.deep*Math.max(0,this.start-4),n=u<HILL.two?2:first||u<1-none?1:0,at=(a,b)=>P.dm+D*this.r(a,b)+z;
+    this.hill=n===2?[at(.46,.56),at(.84,.98)]:n?[at(.62,.88)]:[];this.hillc=null;
+    if(n){const c=this.A[0];if(!c||c.p>this.hill[0]+1){const q=this.car(this.hill[0]);q.v=0;this.A.unshift(q)}}}
+  grade(){const h=this.hill,c=this.A[0];if(!h?.length||!c||c.side||c.p>4)return; // 한 대가 정한 자리에서 선다
+    if(c.p<h[0]-1||this.gp!==null&&!c.paid)return;
+    if(c.p-c.L/2-this.me.front>HILL.near){c.halt=Math.max(c.halt||0,.2);c.noslip=true;return}
+    h.shift();c.halt=this.r(...HILL.t);c.noslip=c.p>PE-1||this.rnd()>HILL.roll;this.stat.hill=(this.stat.hill||0)+1;if(this.rnd()<.6)this.say('hill')}
   // 정산 차단기: 차마다 바 앞에 서야 번호판을 읽고 정산한 뒤 바가 올라간다. 0은 내 차선, 1은 옆 차선
   toll(Q,g,dt,G,me){
     const L=me?[...(this.back?[this.back]:[]),me,...Q]:Q;let open=false,c=null;for(const o of L){const h=(o===me?ME.L:o.L)/2,f=o.p+h,r=o.p-h;if(o.paid){if(r<G+.35&&f>G-7)open=true}else if(f<G+.2)c=o;else if(o!==me)o.paid=true}
@@ -560,22 +571,4 @@ export class Sim {
     if(this.barred)g=Math.min(g,this.gp-me.front);{const n=this.gateNear;if(n!==null)g=Math.min(g,n)}
     if(this.mode==='cruise')for(const c of this.ops)if((c.st==='in'||c.st==='back')&&c.op>me.p){const e=extent(c,c.L,c.W);if(e)g=Math.min(g,e.a-me.front)}
     return Math.max(0,g)}
-}
-
-// 자동 시험용 핸들: x번 출구로 가는 길을 눈으로 따라간다. err: 입구를 이만큼 비껴 본다
-export function pilot(sim,x,err=0){
-  if(!sim.steering)return;if(sim.wide){sim.wheel=0;return}const me=sim.me,k=me.free&&sim.link;let P,X,Y,a;
-  if(k){P=k.P;const o=P.at(sim.linkD);X=o.x+Math.cos(o.a)*me.lat;Y=o.p+Math.sin(o.a)*me.lat;a=sim.linkD}
-  else{const s=sim.passed?2:1;X=me.lat;if(s===1&&x===2){sim.wheel=clamp(me.lat*-.5,-1,1);return}P=PATH.ramp[s];Y=me.p-sim.fp(sim.info,s);a=Y+HALL.stop}
-  const t=P.at(a+3.6),q=-Math.atan2(-(t.x+err-X),t.p-Y);sim.wheel=clamp(q/WMAX,-1,1)}
-
-// 자동 시험용 운전자. skill이 낮을수록 늦게 반응한다.
-export function bot(sim,mem,dt,skill=1){
-  const me=sim.me;let want;
-  pilot(sim,sim.home);
-  if(sim.mode==='join'){const {r,e}=sim.slot();if(sim.passing)want=false;else
-    if(sim.F)want=sim.gap()>.9+me.v*.42+me.v*me.v*.06;else if(!sim.armed)want=me.q<Q0-.002;else if(!e)want=sim.open().ok||me.q<Q0-.01;else want=!(r&&r.blocked)&&sim.gap()>.6+me.v*.42}
-  else if(sim.duel){const d=sim.duel;if(d.ph==='lock'&&d.t>.6)sim.decide('pass');want=sim.clear||(d.ph==='jostle'&&sim.gap()>1.4+me.v*.6)}
-  else want=sim.gap()>.75+me.v*.42+me.v*me.v*(.045+.06*(1/sim.grip-1))+(sim.grip<.8&&sim.A[0]?.slip>0?1:0);
-  mem.b??=[];mem.b.push(want);const n=Math.max(1,Math.round((.22/skill)/dt));if(mem.b.length>n)mem.b.shift();return mem.b[0];
 }
