@@ -20,15 +20,18 @@ export const TYPES = { // near: 내 차가 이만큼 떨어져 있어야 나온�
   ram:   {n:'막무가내형',g:2, near:.5,  need:1.7, rate:.66, brave:1,  gap:.8,  lag:.1,  blink:.3},
   rush:  {n:'급한형',   g:2, near:1.1, need:2.4, rate:.66, brave:.7, gap:.7,  lag:.05, blink:.4},
 };
+// 난폭함: 끼어드는 차가 노리는 틈(near·need, 작을수록 좁은 틈에도 들이댄다), 들어오는 빠르기(rate), 망설이는 시간(cue), 다음 차까지 쉬는 시간(every), 사나운 운전자 비율(mix)
+export const WILD={near:.7,rate:1.25,cue:.75,every:.75,mix:.58};
+for(const k in TYPES)if(k!=='yield'){const t=TYPES[k];t.near*=WILD.near;t.need=Math.max(1.5,t.need*(1+WILD.near)/2);t.rate*=WILD.rate;t.brave=Math.min(1,t.brave+(1-WILD.near)*.6)}
 export const DIFF = {
   easy:{n:'하', s:'평일 오전',     mix:[40,35,25], cue:.95, drain:.50, dens:.60, every:[3.2,4.8], flow:4.0, duel:.2, tol:1.4, wide:1.7, pity:2.5},
   mid: {n:'중', s:'주말 오후',     mix:[20,35,45], cue:.7,  drain:.85, dens:.80, every:[2.2,3.4], flow:4.2, duel:.4, tol:1.0, wide:1.45,pity:4},
   hard:{n:'상', s:'크리스마스이브', mix:[10,25,65], cue:.5,  drain:1.2, dens:1,   every:[1.4,2.4], flow:4.4, duel:.7, tol:.7,  wide:1.2, pity:6},
 };
 // 전체 난이도. help: 앞차에 붙을 때 속도를 덜어 주는 정도(클수록 덜 도와준다), drain: 인내심이 닳는 빠르기(by: 출발 층별. 깊을수록 오래 걸리므로 천천히), floor: 가장 쉬울 때의 단계
-export const HARD={help:9,drain:1.2,hurt:1.4,min:1,by:{3:1.2,4:.9,5:.8,6:.68,7:.7,8:.63}};
+export const HARD={help:9,drain:1.2,hurt:1.4,min:1,by:{3:1.2,4:.79,5:.71,6:.73,7:.71,8:.65}};
 // 난이도는 고르지 않는다. 0(한산)~2(지옥) 사이를 게임이 알아서 오간다.
-export function blend(lv){const x=clamp(lv,0,2),a=x<1?DIFF.easy:DIFF.mid,b=x<1?DIFF.mid:DIFF.hard,t=x<1?x:x-1,m=(p,q)=>Array.isArray(p)?p.map((v,i)=>v+(q[i]-v)*t):p+(q-p)*t,o={};for(const k in a)if(k!=='n'&&k!=='s')o[k]=m(a[k],b[k]);return o}
+export function blend(lv){const x=clamp(lv,0,2),a=x<1?DIFF.easy:DIFF.mid,b=x<1?DIFF.mid:DIFF.hard,t=x<1?x:x-1,m=(p,q)=>Array.isArray(p)?p.map((v,i)=>v+(q[i]-v)*t):p+(q-p)*t,o={};for(const k in a)if(k!=='n'&&k!=='s')o[k]=m(a[k],b[k]);o.cue*=WILD.cue;o.every=o.every.map(v=>v*WILD.every);const g=o.mix,w=WILD.mix;o.mix=[g[0]*(1-w),g[1]*(1-w*.4),0];o.mix[2]=100-o.mix[0]-o.mix[1];return o}
 export const EXITS = {1:{n:'1번 출구',to:'영통·동탄',home:'영통'}, 2:{n:'2번 출구',to:'호매실·광교·의왕',home:'광교'}};
 // 시계: 게임 1초가 1분이다. 시간대에 따라 길이 막힐 확률(jam), 뚫릴 확률(free), 주차 칸에서 나오는 차(dens)가 달라진다. 점심·저녁·마감이 막힌다
 export const SLOTS = [
