@@ -10,13 +10,14 @@
 
 ## 실행
 
-`index.html` 하나로 실행됩니다. 3D 라이브러리와 글꼴을 내려받으므로 인터넷 연결이 필요합니다.
+`index.html` 하나로 실행됩니다. 3D 라이브러리와 글꼴이 파일 안에 들어 있습니다(전송 크기 약 330KB).
 
 ## 고치기
 
 소스는 `src/`에 있습니다. 고친 뒤 아래 명령을 실행하면 `index.html`이 새로 만들어집니다.
 
 ```
+npm install          # 처음 한 번
 node src/build.mjs   # index.html 만들기
 node src/serve.mjs   # http://localhost:8765 에서 확인
 ```

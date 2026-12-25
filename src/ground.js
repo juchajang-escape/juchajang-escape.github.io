@@ -83,7 +83,7 @@ export function makeGround(R){
        :`uniform float t;uniform vec3 c;attribute float e;varying float a;void main(){vec3 B=vec3(15.,10.,24.),q=position*B;q.y-=t*(12.+3.*fract(position.x*7.));q.x+=t*.8;q=mod(q-c+B*.5,B)-B*.5+c;q+=e*vec3(-.024,.36,0.);float d=distance(q,cameraPosition);
         a=(1.-smoothstep(-8.8,-7.8,q.z))*smoothstep(1.5,2.8,d)*(1.-smoothstep(9.,20.,d))*(.35+.65*(1.-e));gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);}`,
       fragmentShader:snow?'uniform vec3 k;varying float a;void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(k,a*.95*(1.-smoothstep(.18,.5,r)));}':'uniform vec3 k;varying float a;void main(){gl_FragColor=vec4(k,a*.42);}'});
-    const o=new T[snow?'Points':'LineSegments'](g,m);o.frustumCulled=false;o.visible=false;G.add(o);return o};
+    const o=new (snow?T.Points:T.LineSegments)(g,m);o.frustumCulled=false;o.visible=false;G.add(o);return o};
   const rainO=fall(1100,false),snowO=fall(1300,true);
   // 밤길을 비추는 내 차 전조등
   const beamM=new T.MeshBasicMaterial({map:tex(128,256,(g,w,h)=>{for(const x of[.36,.64]){const k=g.createRadialGradient(w*x,h*.86,0,w*x,h*.7,h*.7);k.addColorStop(0,'rgba(255,241,214,.60)');k.addColorStop(.3,'rgba(255,238,206,.26)');k.addColorStop(1,'rgba(255,235,200,0)');g.fillStyle=k;g.fillRect(0,0,w,h)}g.globalCompositeOperation='destination-in';for(const d of[[0,0,w,0],[0,0,0,h]]){const k=g.createLinearGradient(...d);k.addColorStop(0,'rgba(0,0,0,0)');k.addColorStop(.28,'#000');k.addColorStop(d[2]?.72:.9,'#000');k.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=k;g.fillRect(0,0,w,h)}}),transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:0}),beam=new T.Mesh(new T.PlaneGeometry(1,1,1,16),beamM);beam.frustumCulled=false;G.add(beam);
