@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {SPEC, MODELS, makeCar, makeParked, mergeStatic, flare, snowM, snowGeo} from './cars.js';
+import {SPEC, MODELS, makeCar, makeParked, mergeStatic, flare, snowM, snowGeo, refreshCars} from './cars.js';
 import {Sim, EXITS, LANE, ME, TOP, STARTS, SKIES, PATH, HALL, MOUTH, PE, clamp, ease, DUEL_T, CONE, GAP, GATE} from './sim.js';
 import {makeGround} from './ground.js';
 
@@ -78,7 +78,7 @@ for(let i=0;i<NS;i++){
   for(const[x0,s]of[[-6.9,-1],[4.75,1]]){for(const z of[-3.55,-1.25,1.25,3.55])box(4.9,.008,.10,edgeM,x0,.008,z,s<0?LS:G);if(i%4===(s>0?2:1))box(4.8,.006,2.38,blueP,x0,.005,s>0?-2.4:0,s<0?LS:G);
     for(const z of[-2.4,0,2.4]){box(.16,.10,1.6,yel,x0+s*1.75,.05,z,s<0?LS:z?G:MG);
       const free=s>0?false:rs()<.10,may=s<0&&!free&&rs()<.45;box(.12,.09,.12,free?freeM:busyM,x0-s*1.7,2.5,z,may?QG:s<0?LS:G);if(may)box(.12,.09,.12,freeM,x0-s*1.7,2.5,z,EG);
-      if(!free){const m=MODELS[Math.floor(rs()*8)],c=makeParked(m,SPEC[m].colors[Math.floor(rs()*3)]);c.position.set(x0+s*(.1+rs()*.3),0,z+(rs()-.5)*.2);c.rotation.y=s*Math.PI/2*(rs()<.25?-1:1)+(rs()-.5)*.04;if(rs()<.42)c.add(new T.Mesh(snowGeo(m),snowM));(may?QG:s<0?PG:z?RG:MG).add(c)}}}
+      if(!free){const m=MODELS[Math.floor(rs()*MODELS.length)],c=makeParked(m,SPEC[m].colors[Math.floor(rs()*3)]);c.position.set(x0+s*(.1+rs()*.3),0,z+(rs()-.5)*.2);c.rotation.y=s*Math.PI/2*(rs()<.25?-1:1)+(rs()-.5)*.04;if(rs()<.42)c.add(new T.Mesh(snowGeo(m),snowM));(may?QG:s<0?PG:z?RG:MG).add(c)}}}
   box(.25,3.2,SEG,wallM,-10.6,1.6,0,LS);G.userData.W=box(.25,3.2,SEG,wallM,8.1,1.6,0,WG);
   mergeStatic(G,true);mergeStatic(EG,true);mergeStatic(LS,true);for(const g of[PG,RG,MG,QG]){mergeStatic(g);g.traverse(o=>o.layers.set(1))}G.add(RG,MG,LG,WG);
 }
@@ -243,7 +243,8 @@ function join3(){const k=sim.link,l=!!k&&!k.swapped,v=l?k.old:sim.info;if(v!==vi
   S.background.set('#2a2622');if(L)S.background.lerp(bgC.set(L.bg),b);S.fog.near=L?M(18,L.near):18;S.fog.far=L?M(74,L.far):74;S.fog.color.copy(S.background)}
 const bgC=new T.Color();let mixT=-1;
 
-// 갈림길, 지상, 차 8종을 메뉴에서 미리 한 번씩 그려 둔다. 처음 보이는 순간 화면이 멈칫하지 않게 한다
+// 갈림길, 지상, 차 16종을 메뉴에서 미리 한 번씩 그려 둔다. 처음 보이는 순간 화면이 멈칫하지 않게 한다
+R.domElement.addEventListener('webglcontextrestored',refreshCars);
 const warmQ=[()=>{for(const k of['rain','snow'])R.initTexture(trackMat(k).map)},()=>ground.look(840,'snow'),()=>R.compile(S,cam),()=>warm(forkG),()=>warm(ground.G),...MODELS.map(m=>()=>{const c=SPEC[m].colors[0],v=makeCar(m,c);v.key=m+c;v.setSnow(true);S.add(v.G);warm(v.G);S.remove(v.G);(pool[v.key]??=[]).push(v)})];
 function warm(G){const old=[],on=o=>{old.push([o,o.visible,o.frustumCulled]);o.visible=true;o.frustumCulled=false};ground.set('exitRun',1);const hide=(P)=>{for(const o of P.children)if(o===G);else if(o===G.parent)hide(o);else if(!o.isLight){old.push([o,o.visible,o.frustumCulled]);o.visible=false}};hide(S);G.traverse(on);
   R.setRenderTarget(MRT);R.clear();R.render(S,mcam);R.setRenderTarget(null);for(const[o,v,f]of old){o.visible=v;o.frustumCulled=f}vis=null;fc=0}
