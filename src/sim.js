@@ -95,6 +95,8 @@ function touch(a,b){const X=[(a.L||ME.L)/2,(a.W||ME.W)/2-.05],Y=[b.L/2,b.W/2-.05
 export const HILL={two:.1,t:[.6,1.5],roll:.25,near:6.2};
 // 내 뒤로 따라오는 차 수: 적어도 min대, 못 끼어든 차까지 더해 max대
 export const BACK={min:3,max:6};
+// 연타하면 차가 울컥거려서 동승자가 멀미한다. 누를 때마다 1씩 차고 1초에 ease만큼 가라앉는다. free를 넘긴 뒤로는 누를 때마다 화가 난다
+export const SICK={ease:1.15,free:3.2,hurt:3.2};
 // 지상으로 나오면 동승자 마음이 조금 풀리고(ease), 그 뒤로는 천천히 화가 난다(drain배)
 export const OUT={ease:22,drain:.4};
 const KEEP=-2.9; // 나오는 길목 앞에서 기다리는 자리
@@ -146,8 +148,8 @@ export class Sim {
   // 지금 직접 꺾어야 하는 쪽: 1 왼쪽, 2 오른쪽, 0 없음
   get turnSide(){return this.me.free&&this.link?this.link.x:this.mode==='cruise'&&!this.crossing&&this.passed&&!this.duel&&this.me.p>this.goal-3?2:0}
   get steering(){return this.canPick||!!this.turnSide||this.wide}
-  // 지상으로 나가는 2차선: 플레이어가 두 차선을 자유롭게 오간다
-  get wide(){return this.mode==='exitRun'&&this.me.p>0}
+  // 지상으로 올라가는 언덕부터 2차선: 플레이어가 두 차선을 자유롭게 오간다
+  get wide(){return this.mode==='exitRun'&&(this.me.p>0||!!this.link?.swapped&&!this.me.free)}
   // 왼쪽 출구까지 남은 정도(1에서 0)
   get pickLeft(){return clamp((this.info.FB+4-this.me.p)/13)}
   // 핸들을 놓은 구간: 차선 가운데로 부드럽게 돌아온다
@@ -242,7 +244,8 @@ export class Sim {
   hit(c,why){if(this.hold||this.me.v>.6){this.crash(c,why);return true}this.me.v=0;return false}
   step(dt,hold){
     if(this.over)return;
-    const me=this.me;this.t+=dt;this.sec=(this.sec||0)+dt;const h=slotAt(this.clock);if(h!==this.hour){this.hour=h;this.on('slot',h);this.say('to_'+h.k)}this.kt-=dt;this.soft-=dt;if(this.pat<30)this.adj(-.02*dt);this.rel=hold?0:this.rel+dt;this.hold=hold;this.hurt(HARD.drain*HARD.by[this.start]*(this.mode==='exitRun'?OUT.drain:1)*this.D.drain*(this.jam>0?.7:1)*dt*(this.link&&(this.climb?this.mode==='join'&&this.me.q<-.4:this.me.p<0)?0:1));
+    const me=this.me;this.t+=dt;this.sec=(this.sec||0)+dt;const h=slotAt(this.clock);if(h!==this.hour){this.hour=h;this.on('slot',h);this.say('to_'+h.k)}this.kt-=dt;this.soft-=dt;if(this.pat<30)this.adj(-.02*dt);this.rel=hold?0:this.rel+dt;
+    this.sick=Math.max(0,(this.sick||0)-SICK.ease*dt);if(hold&&!this.hold){this.sick=Math.min(this.sick+1,SICK.free+2);if(this.sick>SICK.free&&this.me.v>.3){this.hurt(SICK.hurt);this.stat.sick=(this.stat.sick||0)+1;this.on('sick');this.say('sick')}}this.hold=hold;this.hurt(HARD.drain*HARD.by[this.start]*(this.mode==='exitRun'?OUT.drain:1)*this.D.drain*(this.jam>0?.7:1)*dt*(this.link&&(this.climb?this.mode==='join'&&this.me.q<-.4:this.me.p<0)?0:1));
     if(this.mode!=='exitRun')this.prune();
     const wa=this.wave(this.wa,dt),wb=this.wave(this.wb,dt),was=this.touch;
     if(this.crossing||this.mode==='exitRun')this.grade();
@@ -517,7 +520,7 @@ export class Sim {
     if(!through||this.route||this.floor<=3)this.route=x;if(this.floor>3){this.floor--;this.adj(.05);this.on('ramp',this.floor);this.land(x);return}
     this.enter(x);this.exit=x;this.mid=false;this.sg=x===1?1:-1;this.mode='exitRun';this.floor=0;this.climb=false;this.luck();const k=this.link,z=PE-k.P.L;
     this.me={p:k.d+z,v:this.me.v,pitch:this.me.pitch,lat:0,yaw:0,front:k.d+z+ME.L/2};this.A=[];if(k.w){k.w.p=k.dw+z;this.A.push(k.w)}for(const[c,d]of k.ws){c.p=d+z;this.A.push(c)}this.B=[];this.ev=null;this.la=0;this.mid0=LANE*this.sg/2;this.lanes=0;this.zone=0;this.wheel=0;
-    this.sun=0;let p=2;for(let i=0;i<14;i++){this.A.push(this.car(p));const g=this.loose(this.A.at(-1),.25);p+=5.6+Math.max(g,this.r(.6,2))}p=9;for(let i=0;i<13;i++){const c=this.car(p,{lat:LANE*this.sg});this.B.push(c);p+=5.6+Math.max(this.loose(c,.62),this.r(.6,2.4))}
+    this.sun=0;let p=2;for(let i=0;i<14;i++){this.A.push(this.car(p));const g=this.loose(this.A.at(-1),.25);p+=5.6+Math.max(g,this.r(.6,2))}p=-8.8;for(let i=0;i<16;i++){const c=this.car(p,{lat:LANE*this.sg});this.B.push(c);p+=5.6+Math.max(this.loose(c,.62),this.r(.6,2.4))}
     this.tow(k,z);this.next=.7;this.info={...this.info,fid:++this.fid,floor:0};this.goal=GOAL;this.hills();this.skid=this.sky!=='snow'?[]:this.rnd()<.6?[this.r(1.2,3),this.r(6,8.5)]:[this.r(1.5,6)];if(this.sky==='snow')this.skid.push(this.r(22,38),this.r(46,64));this.on('exit',x);
     if(x!==this.home){this.t+=12;this.hurt(20);this.say('wrong');this.on('wrong')}else this.say('right');
   }
@@ -569,7 +572,7 @@ export class Sim {
     if(!this.A.length)this.A.push(this.car(me.p+46,{lat:x}));this.la=x;this.sg=-this.sg;this.lanes++;this.ask=0;this.still=0;this.next=Math.max(this.next,1.4);this.on('lane')}
   exitRun(dt,hold,wa,wb){
     const me=this.me,far=me.p<-12?.25:1;this.queue(this.A,wa*far,dt);this.queue(this.B,wb*far,dt);
-    if(!this.A.length)this.A.push(this.car(me.p+46,{lat:this.la}));for(const c of this.A)if(c.p>-1)this.lane(c,this.la);for(const c of this.B)this.lane(c,this.la+this.sg*LANE);
+    if(!this.A.length)this.A.push(this.car(me.p+46,{lat:this.la}));for(const c of this.A)this.lane(c,this.la);for(const c of this.B)this.lane(c,this.la+this.sg*LANE);
     if(this.wide){if(this.weave(dt,hold))return}else{this.move(dt,hold);const c=this.A[0];if(this.nose(c,c.p-c.L/2))return}
     const L=this.A[0],rear=L.p-L.L/2;
     if(this.skid.length&&me.p>this.skid[0]){this.skid.shift();if(!this.ev||this.ev.q<.2)L.halt=1}
