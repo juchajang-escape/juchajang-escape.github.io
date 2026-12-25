@@ -383,6 +383,7 @@ function wheelGeo(r,seg=28){const lite=seg<20,pr=lite?[[0,.066],[.72,.092],[.80,
 function blob(w,h,d,a=20,b=14){const g=new T.SphereGeometry(1,a,b),P=g.attributes.position,k=x=>Math.sign(x)*Math.abs(x)**.62;for(let i=0;i<P.count;i++){const z=P.getZ(i);P.setXYZ(i,k(P.getX(i))*w*(1-.12*Math.max(0,-z)),k(P.getY(i))*h*(1-.15*Math.max(0,-z)),(z>0?Math.min(.42,z):z)*d)}g.computeVertexNormals();return g}
 function join(L){const p=[],n=[],u=[],v=new T.Vector3();for(const[g,m]of L){const q=new T.Matrix3().getNormalMatrix(m),P=g.attributes.position,N=g.attributes.normal,U=g.attributes.uv,I=g.index;for(let i=0;i<(I?I.count:P.count);i++){const k=I?I.getX(i):i;v.fromBufferAttribute(P,k).applyMatrix4(m);p.push(v.x,v.y,v.z);v.fromBufferAttribute(N,k).applyMatrix3(q).normalize();n.push(v.x,v.y,v.z);u.push(U.getX(k),U.getY(k))}}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(n,3));g.setAttribute('uv',new T.Float32BufferAttribute(u,2));return g}
+const wq=new T.Quaternion(),we=new T.Euler(),wp=new T.Vector3(),wm4=new T.Matrix4(),one3=new T.Vector3(1,1,1),half=new T.Quaternion(0,1,0,0);
 const at4=(x,y,z,rx=0,ry=0,rz=0,k=1)=>new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),new T.Vector3(k,k,k));
 // 차체 밖으로 나온 것들: 사이드미러(도장), 받침·안테나·지붕 레일·와이퍼(검정), 거울 유리
 function extras(sp,lite){const{L,W}=sp,[ra,fa]=sp.wheels,my=lerpAt(sp.belt,fa-.85)+.10,mz=L/2-fa+.74,sm=[],bk=[],gl=[],top=x=>sp.topAt(x);
@@ -425,7 +426,6 @@ export function snowGeo(name){
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(P.length/3*2),2));g.setIndex(I);g.computeVertexNormals();return K.snow=g}
 // 지붕과 후드는 도장색만 쓰므로 단색 재질을 따로 둔다
 const roofM=new T.MeshPhysicalMaterial({color:'#07090b',roughness:.10,clearcoat:1,clearcoatRoughness:.03});
-const paintOnly=c=>new T.MeshPhysicalMaterial({color:c,roughness:.34,metalness:.28,clearcoat:1,clearcoatRoughness:.06});
 
 // 주차된 차: 16종의 그림을 한 장(아틀라스)에 모아 재질 하나로 그린다
 const AT=2048,AH=4096,atl=(()=>{const mk=n=>{const c=document.createElement('canvas');c.width=n;c.height=n*AH/AT;return c.getContext('2d')},col=mk(AT),orm=mk(AT/2),cells={paint:[1712,0,64,64],dark:[1712,80,64,64],tire:[1712,160,64,64],gloss:[1880,0,64,64]};
@@ -460,19 +460,35 @@ export function mergeStatic(G,flat=false){
   for(const o of rm)o.parent.remove(o);G.clear();
   for(const[m,b]of B){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(b.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(b.n,3));g.setAttribute('uv',new T.Float32BufferAttribute(b.u,2));if(b.c.length)g.setAttribute('color',new T.Float32BufferAttribute(b.c,3));G.add(new T.Mesh(g,m))}
 }
+// 움직이는 차의 단색 부품(지붕·후드 도장, 유리 지붕, 거울, 고무, 안쪽 어둠)을 한 덩어리로 묶는다.
+// 꼭짓점마다 (거칠기, 금속성, 코팅, 종류)를 담아 재질이 달라도 한 번에 그린다. 종류: 0 도장색, 1 정해진 색, 3 빛을 안 받음, 4 유리 지붕
+const partM=c=>{const m=new T.MeshPhysicalMaterial({color:c,vertexColors:true,clearcoat:1,clearcoatRoughness:.06});m.onBeforeCompile=s=>{
+  s.vertexShader='attribute vec4 part;varying vec4 vPart;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvPart=part;');
+  s.fragmentShader='varying vec4 vPart;\n'+s.fragmentShader.replace('#include <color_fragment>','if(vPart.w>.5)diffuseColor.rgb=vColor;')
+   .replace('#include <roughnessmap_fragment>','float roughnessFactor=vPart.x;').replace('#include <metalnessmap_fragment>','float metalnessFactor=vPart.y;')
+   .replace('#include <lights_physical_fragment>',T.ShaderChunk.lights_physical_fragment.replace('material.clearcoat = clearcoat;','material.clearcoat = vPart.z;').replace('material.clearcoatRoughness = clearcoatRoughness;','material.clearcoatRoughness = vPart.w>3.5?.03:.06;'))
+   .replace('#include <opaque_fragment>','if(abs(vPart.w-3.)<.5)outgoingLight=vColor;\n#include <opaque_fragment>')};m.customProgramCacheKey=()=>'carparts';return m};
+function partGeo(K){if(K.parts)return K.parts;const p=[],n=[],c=[],q=[],add=(g,m,v,st=0,ct)=>{const A=g.attributes.position,N=g.attributes.normal,I=g.index;for(let i=st;i<st+(ct??(I?I.count:A.count));i++){const k=I?I.getX(i):i;p.push(A.getX(k),A.getY(k),A.getZ(k));n.push(N.getX(k),N.getY(k),N.getZ(k));c.push(m.color.r,m.color.g,m.color.b);q.push(...v)}};
+  const pa=[.34,.28,1,0];for(const r of K.geo.groups){if(r.materialIndex===3)add(K.geo,roofM,pa,r.start,r.count);if(r.materialIndex===4)add(K.geo,roofM,[.10,0,1,4],r.start,r.count)}
+  add(K.ex.sm,roofM,pa);add(K.ex.bk,blackG,[.32,0,0,1]);{const b=K.ex.bk.clone(),A=b.attributes.position.array,N=b.attributes.normal.array;for(let i=0;i<A.length;i+=9)for(let k=0;k<3;k++){let t=A[i+k];A[i+k]=A[i+3+k];A[i+3+k]=t;t=N[i+k];N[i+k]=N[i+3+k];N[i+3+k]=t}for(let i=0;i<N.length;i++)N[i]*=-1;add(b,blackG,[.32,0,0,1])} // 양면으로 보이는 부품은 뒷면을 따로 넣는다
+  add(K.ex.gl,glassMi,[.06,1,0,1]);add(K.ex.dk,darkM,[1,0,0,3]);
+  const g=new T.BufferGeometry();for(const[k,a,z]of[['position',p,3],['normal',n,3],['color',c,3],['part',q,4]])g.setAttribute(k,new T.Float32BufferAttribute(a,z));
+  const b=K.skin=new T.BufferGeometry();for(const k in K.geo.attributes)b.setAttribute(k,K.geo.attributes[k]);b.setIndex(K.geo.index);for(const r of K.geo.groups)if(r.materialIndex<3)b.addGroup(r.start,r.count,r.materialIndex);
+  return K.parts=g}
+const plateG=new T.PlaneGeometry(.52,.11);let plateM=null,stickT=null;
 export function makeCar(name,color,{lite=false,sticker=false}={}){
-  plates??=[plateTex(0),plateTex(1)];
+  plates??=[plateTex(0),plateTex(1)];plateM??=plates.map(map=>new T.MeshStandardMaterial({map,roughness:.5}));
   const K=kit(name),{sp}=K,{L,W}=sp,G=new T.Group(),c=color||sp.colors[0];
-  const mats=[K.mats[0].clone(),K.mats[1].clone(),K.mats[2].clone(),paintOnly(c),roofM];
-  mats.slice(0,3).forEach(m=>{patch(m);m.color.set(c)});
-  const b=new T.Mesh(K.geo,mats);G.add(b);
-  G.add(new T.Mesh(K.ex.dk,darkM));
-  const wheels=[],[ra,fa,r]=sp.wheels;
-  for(const a of[ra,fa])for(const s of[-1,1]){const p=new T.Group(),w=new T.Group(),wm=new T.Mesh(K.wheel,rims[RIM[name]].m);if(s<0)wm.rotation.y=Math.PI;w.add(wm);p.add(w);p.position.set(s*(W/2-.135),r,L/2-a);G.add(p);wheels.push({p,w,front:a===fa})}
+  const mats=[K.mats[0].clone(),K.mats[1].clone(),K.mats[2].clone()],pg=partGeo(K);
+  mats.forEach(m=>{patch(m);m.color.set(c)});
+  G.add(new T.Mesh(K.skin,mats),new T.Mesh(pg,partM(c)));
+  // 바퀴 넷은 한 번에 그린다
+  const wheels=[],[ra,fa,r]=sp.wheels,WI=new T.InstancedMesh(K.wheel,rims[RIM[name]].m,4);WI.boundingSphere=new T.Sphere(new T.Vector3(0,r,0),L/2);G.add(WI);
+  for(const a of[ra,fa])for(const s of[-1,1])wheels.push({s,x:s*(W/2-.135),z:L/2-a,front:a===fa});let ang=0,turn=0;
+  const setW=()=>{wheels.forEach((w,i)=>{wq.setFromEuler(we.set(-ang,w.front?turn:0,0,'YXZ'));if(w.s<0)wq.multiply(half);WI.setMatrixAt(i,wm4.compose(wp.set(w.x,r,w.z),wq,one3))});WI.instanceMatrix.needsUpdate=true};setW();
   const my=lerpAt(sp.belt,fa-.85)+.07;
-  G.add(new T.Mesh(K.ex.sm,mats[3]),new T.Mesh(K.ex.bk,blackG),new T.Mesh(K.ex.gl,glassMi));
-  const pl=new T.Mesh(new T.PlaneGeometry(.52,.11),new T.MeshStandardMaterial({map:plates[sp.ev?1:0],roughness:.5}));{let z=0;for(const y of[sp.plate-.05,sp.plate+.05])z=Math.max(z,L/2-sp.backAt(y));pl.position.set(0,sp.plate,z+.014)}G.add(pl);
-  const sh=new T.Mesh(new T.PlaneGeometry(W*1.62,L*1.24),new T.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false}));sh.rotation.x=-Math.PI/2;sh.position.y=.013;sh.layers.set(1);G.add(sh);
+    const pl=new T.Mesh(plateG,plateM[sp.ev?1:0]);{let z=0;for(const y of[sp.plate-.05,sp.plate+.05])z=Math.max(z,L/2-sp.backAt(y));pl.position.set(0,sp.plate,z+.014)}G.add(pl);
+  const sh=new T.Mesh(K.shG??=new T.PlaneGeometry(W*1.62,L*1.24),shadowM);sh.rotation.x=-Math.PI/2;sh.position.y=.013;sh.layers.set(1);G.add(sh);
   const car={G,sp,name,L,W,mats,wheels,brake:null,blink:0,tail:[],amber:[],head:[]};
   if(!lite){
     const ty={k5:.80,g80:.87,gv80:1.03,ev3:.95,ev5:.95,ev6:.93,carnival:1.05,ray:.94,modely:.94,model3:.85,venue:.87,avante:.85,sorento:.96,b530:.89,x5:1.03,a6:.87}[name];
@@ -481,14 +497,14 @@ export function makeCar(name,color,{lite=false,sticker=false}={}){
       for(const z of[L/2-.02,-L/2+.22]){const a=flare('#ff9208',1.05,1);a.position.set(s*(W/2-.04),z>0?ty-.08:.72,z);a.visible=false;a.userData.s=s;G.add(a);car.amber.push(a)}
       const a=flare('#ff9208',.45,1);a.position.set(s*(W/2+.16),my,L/2-fa+.66);a.visible=false;a.userData.s=s;G.add(a);car.amber.push(a)}
   }
-  if(sticker){const c2=document.createElement('canvas');c2.width=256;c2.height=96;const g=c2.getContext('2d');g.fillStyle='#ffe03a';g.fillRect(0,0,256,96);g.fillStyle='#15171b';g.font='60px "Do Hyeon"';g.textAlign='center';g.fillText('초보운전',128,70);const t=new T.CanvasTexture(c2);t.colorSpace=T.SRGBColorSpace;
+  if(sticker){const t=stickT??=(()=>{const c2=document.createElement('canvas');c2.width=256;c2.height=96;const g=c2.getContext('2d');g.fillStyle='#ffe03a';g.fillRect(0,0,256,96);g.fillStyle='#15171b';g.font='60px "Do Hyeon"';g.textAlign='center';g.fillText('초보운전',128,70);const t=new T.CanvasTexture(c2);t.colorSpace=T.SRGBColorSpace;return t})();
     const [ya,yb]=sp.rg,sAt=y=>{for(let s=0;s<2.4;s+=.01)if(sp.topAt(s)>=y)return s;return 1};const y1=ya+(yb-ya)*.28,dy=.05,s1=sAt(y1-dy),s2=sAt(y1+dy);
     const m=new T.Mesh(new T.PlaneGeometry(.40,.15),new T.MeshBasicMaterial({map:t,toneMapped:true}));m.position.set(-.30,y1+.035,L/2-(s1+s2)/2+.02);m.rotation.x=-Math.atan2(s2-s1,2*dy);G.add(m)}
   car.setBrake=on=>{if(car.brake===on)return;car.brake=on;mats[1].emissiveIntensity=on?3.2:.75;mats[0].emissiveIntensity=on?2.2:.6;for(const t of car.tail){t.material.opacity=on?.85:.16;t.scale.setScalar(on?1.15:.7)}};
   car.setHead=on=>{mats[2].emissiveIntensity=on?2.6:.0;for(const h of car.head)h.visible=on};
   car.setBlink=(side,lit)=>{for(const a of car.amber)a.visible=!!lit&&(side===2||a.userData.s===side)};
-  car.steer=a=>{for(const w of wheels)if(w.front)w.p.rotation.y=a};
-  car.roll=d=>{for(const w of wheels)w.w.rotation.x-=d/sp.wheels[2]};
+  car.steer=a=>{if(Math.abs(a-turn)>1e-4){turn=a;setW()}};
+  car.roll=d=>{if(d){ang=(ang+d/r)%(Math.PI*2);setW()}};
   car.setSnow=on=>{if(on&&!car.snow){car.snow=new T.Mesh(snowGeo(name),snowM);G.add(car.snow)}if(car.snow)car.snow.visible=on};
   car.setBrake(false);car.setHead(false);
   return car;

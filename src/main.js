@@ -26,7 +26,12 @@ const lit=(c,k=1)=>new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(
  const pm=new T.PMREMGenerator(R),cube=new T.WebGLCubeRenderTarget(128,{type:T.HalfFloatType});S.userData.env=S.environment=pm.fromScene(E,.015).texture;S.environmentIntensity=.95;
  R.autoClear=true;new T.CubeCamera(.1,100,cube).update(R,E);R.autoClear=false;const M=new T.Scene(),u={a:{value:cube.texture},b:{value:null},k:{value:new T.Vector2()}};let rt=null;
  M.add(new T.Mesh(new T.SphereGeometry(20,24,16),new T.ShaderMaterial({side:T.BackSide,uniforms:u,vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 d;uniform samplerCube a,b;uniform vec2 k;void main(){gl_FragColor=vec4(textureCube(a,d).rgb*k.x+textureCube(b,d).rgb*k.y,1.);}'})));
- S.userData.mix=(L,t)=>{u.b.value=L.env;u.k.value.set((1-t)*.95,t*L.envI);const o=rt;rt=pm.fromScene(M,.015);o?.dispose();return rt.texture}}
+ // 지하 빛과 바깥 빛을 미리 한 장씩 구워 두고, 나가는 동안에는 두 장을 섞기만 한다(더하기뿐이라 결과가 같다)
+ {const m=new T.Mesh(new T.BoxGeometry(),new T.MeshBasicMaterial({side:T.BackSide,depthTest:false,depthWrite:false}));m.scale.setScalar(1e-4);m.frustumCulled=false;M.add(m)} // 빛을 구울 때 쓰는 셰이더가 지워지지 않게 붙잡아 둔다
+ const bake=(a,b)=>{u.k.value.set(a,b);return pm.fromScene(M,.015)};let A=null,B=null;S.userData.bake=L=>{u.b.value=L.env;A??=bake(1,0);B?.dispose();B=bake(0,1)};
+ const qu={a:{value:null},b:{value:null},k:{value:new T.Vector2()}},qs=new T.Scene(),qc=new T.OrthographicCamera(-1,1,1,-1,0,1),qm=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:qu,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'varying vec2 v;uniform sampler2D a,b;uniform vec2 k;void main(){gl_FragColor=vec4(texture2D(a,v).rgb*k.x+texture2D(b,v).rgb*k.y,1.);}'}));qm.frustumCulled=false;qs.add(qm);
+ S.userData.mix=(L,t)=>{rt??=new T.WebGLRenderTarget(A.width,A.height,{type:T.HalfFloatType,format:T.RGBAFormat,magFilter:T.LinearFilter,minFilter:T.LinearFilter,generateMipmaps:false,depthBuffer:false,colorSpace:T.LinearSRGBColorSpace});rt.texture.mapping=T.CubeUVReflectionMapping;
+  qu.a.value=A.texture;qu.b.value=B.texture;qu.k.value.set((1-t)*.95,t*L.envI);const o=R.getRenderTarget();R.setRenderTarget(rt);R.render(qs,qc);R.setRenderTarget(o);return rt.texture}}
 const hemi=new T.HemisphereLight('#fbf8f0','#a39683',1.0),sunL=new T.DirectionalLight('#fff8ea',.75);sunL.position.set(2,9,4);S.add(hemi,sunL);
 
 // --- 바닥: 코팅 바닥의 반사 ---
@@ -127,9 +132,9 @@ let wetR=1;function setMood(){const w=sim.wet,k=1-.24*w,calm=sim.hour.k==='am'||
 const labels=(i,f)=>{const{g,t,w,h}=labelC[i];bandM[i].color.set(ACC[f]||'#0b6a42');g.fillStyle='#e9eae6';g.fillRect(0,0,w,h);g.fillStyle=ACC[f+1]||'#444';g.textAlign='center';g.font='170px "Do Hyeon"';g.fillText('B'+(f+1),170,186);g.fillStyle=ACC[f]||'#444';g.fillText('B'+f,w-170,186);g.fillStyle='#17181a';arrow(g,w/2,h/2,Math.PI/2,2.6);t.needsUpdate=true};
 function rampSigns(f){
   const o=overC;o.g.fillStyle=ACC[f];o.g.fillRect(0,0,o.w,o.h);o.g.fillStyle='#fff';o.g.textAlign='center';const rt=sim?.route;o.g.font=(rt?118:150)+'px "Do Hyeon"';o.g.fillText(rt?'B'+f+'  '+rt+'번 출구 방면':'B'+f+'  서행',o.w/2,rt?140:150);o.t.needsUpdate=true}
-// 기둥 그림은 다음 층 것까지 미리 만들어 둔다
-const pillarT={},pillarAt=(f,i)=>(pillarT[f]??=[])[i]??=pillarTex(f,i<3?'F':'G',[26,27,28][i%3]),prep=[];
-function setFloor(f){rampSigns(f);labels(0,f-1);labels(1,f);edgeM.color.set(ACC[f]);pillarM.forEach((m,i)=>{const had=!!m.map;m.map=pillarAt(f,i);if(!had)m.needsUpdate=true})}
+// 기둥은 출발 층에서만 보인다. 층을 뽑는 동안 그 층 그림을 미리 만들어 둔다
+const pillarT={},pillarAt=(f,i)=>(pillarT[f]??=[])[i]??=pillarTex(f,i<3?'F':'G',[26,27,28][i%3]);
+function setFloor(f,hall){rampSigns(f);labels(0,f-1);labels(1,f);edgeM.color.set(ACC[f]);if(hall)pillarM.forEach((m,i)=>{const had=!!m.map;m.map=pillarAt(f,i);if(!had)m.needsUpdate=true})}
 
 // 표지판, 합류 구간
 const sign=(w,h,W,H,f)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex(W,H,f)}));return m};
@@ -138,7 +143,7 @@ function exitSign(f,x){const{g,t,w,h}=exitC;g.fillStyle='#f4f8fc';g.fillRect(0,0
 const goArrow=new T.Group();{for(let i=0;i<4;i++){const m=new T.Mesh(new T.PlaneGeometry(1.5,1.3),new T.MeshBasicMaterial({map:tex(256,220,g=>{g.fillStyle='#fff34a';g.beginPath();[[128,20],[236,130],[236,200],[128,96],[20,200],[20,130]].forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.fill()}),transparent:true,depthWrite:false,toneMapped:false,fog:false}));m.rotation.x=-Math.PI/2;m.position.set(0,.03,-i*1.9);goArrow.add(m)}S.add(goArrow);goArrow.visible=false}
 
 const slotM=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:tex(256,512,(g,w,h)=>{g.fillStyle='rgba(40,255,150,.55)';g.fillRect(0,0,w,h);g.strokeStyle='#b6ffd9';g.lineWidth=18;g.strokeRect(9,9,w-18,h-18)}),transparent:true,depthWrite:false,toneMapped:false}));slotM.rotation.x=-Math.PI/2;S.add(slotM);slotM.visible=false;
-const ground=makeGround(R);S.add(ground.G);
+const ground=makeGround(R);let baked=null;const lookOut=(c,w)=>{const L=ground.look(c,w);if(L!==baked)S.userData.bake(baked=L);return L};S.add(ground.G);
 // --- 층마다 있는 갈림길: 왼쪽 1번 출구 길, 오른쪽 2번 출구 길. 지금 길이 아닌 쪽은 연결 통로다 ---
 const forkG=new T.Group(),forkV=[],blankW={},hallF=new T.Mesh(new T.PlaneGeometry(26,HALL.wall+HALL.back+.1),floorM);{
   const st=new T.Group(),pk=new T.Group();forkG.add(st);{const g=hallF.geometry,u=g.attributes.uv;for(let i=0;i<u.count;i++)u.setXY(i,u.getX(i)*26/25.1,u.getY(i)*.101);hallF.rotation.x=-Math.PI/2;hallF.position.set(0,0,(HALL.back-HALL.wall)/2);forkG.add(hallF)}
@@ -197,10 +202,10 @@ const landM=new T.MeshBasicMaterial({map:landC.t}),shaftCap=new T.Group();box(4.
 {const base=[...forkG.children];forkG.userData.hall=base.filter(o=>!forkV.some(v=>v.G===o)&&o!==blankW[1]&&o!==blankW[2])}
 for(const k of['ramp','exit']){shaft[k]={};for(const x of[1,2]){const G=shaft[k][x]=makeShaft(k,x);G.visible=false;forkG.add(G)}}shaftCap.visible=false;forkG.add(shaftCap);
 // --- 정산 차단기: 출발 층의 통로 입구 바로 앞. 정산기는 운전석 쪽(왼쪽)에 있다 ---
-const TOLL={};{const stripe=std('#fff',{map:tex(256,16,(g,w,h)=>{for(let i=0;i<8;i++){g.fillStyle=i%2?'#f4f4f0':'#d62a1c';g.fillRect(i*32,0,32,h)}})}),kiosk=std('#e2462f'),post=std('#e9e6df');
+const TOLL={},lampR=lit('#ff3b2a',2.2);{const stripe=std('#fff',{map:tex(256,16,(g,w,h)=>{for(let i=0;i<8;i++){g.fillStyle=i%2?'#f4f4f0':'#d62a1c';g.fillRect(i*32,0,32,h)}})}),kiosk=std('#e2462f'),post=std('#e9e6df');
   for(const o of forkV)if(o.kind==='ramp'){const P=PATH.ramp[o.f],G=new T.Group(),st=new T.Group(),dg=P.dm-GATE;G.add(st);const at=(d,off,y,ob)=>{const q=P.at(d);ob.position.set(q.x+Math.cos(q.a)*off,y,-(q.p+Math.sin(q.a)*off));ob.rotation.y=q.a;return ob};
     const bx=(w,h,l,m,d,off,y)=>at(d,off,y,box(w,h,l,m,0,0,0,st));bx(.32,1.12,.4,kiosk,dg,-1.92,.56);bx(.3,1.45,.36,post,dg-1.9,-1.9,.72);bx(.36,.12,.44,kiosk,dg-1.9,-1.9,1.5);bx(.26,.95,.26,post,dg,1.92,.47);bx(3.4,.02,.22,whiteL,dg-.75,0,.02);
-    const a=at(dg,-1.75,1.02,new T.Group()),W=3.5;box(W,.13,.06,stripe,W/2,0,0,a);for(let i=0;i<4;i++)box(.05,.05,.02,lit('#ff3b2a',2.2),.4+i*.8,.10,.035,a);G.add(a);
+    const a=at(dg,-1.75,1.02,new T.Group()),W=3.5;box(W,.13,.06,stripe,W/2,0,0,a);for(let i=0;i<4;i++)box(.05,.05,.02,lampR,.4+i*.8,.10,.035,a);G.add(a);
     const L=mkC(816,100),K=mkC(256,320),lm=new T.MeshBasicMaterial({map:L.t,toneMapped:false}),km=new T.MeshBasicMaterial({map:K.t,toneMapped:false});
     const led=new T.Mesh(new T.PlaneGeometry(2.9,.355),lm);led.position.set((o.f===1?-1:1)*3.6,2.73,-10.97);G.add(led);
     for(const[ry,dx,dz]of[[Math.PI/2,.16,0],[0,0,.19]]){const m=new T.Mesh(new T.PlaneGeometry(.3,.42),km);at(dg-1.9,-1.9+dx,1.16,m);m.rotation.y+=ry;if(dz){const q=P.at(dg-1.9);m.position.x+=Math.sin(q.a)*dz;m.position.z+=Math.cos(q.a)*dz}G.add(m)}
@@ -224,19 +229,19 @@ function dress(v){coneG.visible=!!v.cone; // v 자리의 모양을 입힌다
   vis=v;const out=!v.floor;place=out?'exitRun':'in';ground.G.visible=out;ground.set(place,sim.exit);
   for(const k in ARR)for(const x of[1,2])ARR[k][x].visible=false;
   const k=sim.link;if(k&&v===sim.info&&(v.up||v.crossing||out)){const A=ARR[k.P.kind][k.x];A.visible=true;moveTo(A,k,0)}
-  if(out){outL=ground.look(sim.clock,sim.sky);mixT=-1;return}
+  if(out){outL=lookOut(sim.clock,sim.sky);mixT=-1;return}
   outL=null;S.environment=S.userData.env;
-  setFloor(v.floor);setMood();exitSign(v.floor,v.only);forkG.position.z=-v.FP;for(const o of forkV){const sd=v.two&&o.f===1;o.G.visible=o.kind===v.kinds[o.f]&&(v.two||v.only===o.f);o.G.position.z=sd?v.FP-v.FB:0;o.IN.visible=!sd;o.bk.position.x=sd?-3.45:o.f===1?-1.72:1.72}
+  setFloor(v.floor,!v.crossing);setMood();exitSign(v.floor,v.only);forkG.position.z=-v.FP;for(const o of forkV){const sd=v.two&&o.f===1;o.G.visible=o.kind===v.kinds[o.f]&&(v.two||v.only===o.f);o.G.position.z=sd?v.FP-v.FB:0;o.IN.visible=!sd;o.bk.position.x=sd?-3.45:o.f===1?-1.72:1.72}
   blankW[1].visible=v.two||v.only===2;blankW[2].visible=!v.two&&v.only===1;sideG.visible=v.two;sideG.position.z=-v.FB;
   const e=v.FP-HALL.back;floor.position.z=75-e;exitS.position.z=-((v.two?v.FB-HALL.back:e)-3);rampG.visible=v.up;setShaft(v);
-  prep.length=0;if(v.floor>3)for(let i=0;i<6;i++)prep.push(()=>R.initTexture(pillarAt(v.floor-1,i)))}
+  for(const k in pillarT)if(state==='play'&&+k!==sim.start){for(const t of pillarT[k])t?.dispose();delete pillarT[k]}}
 function join3(){const k=sim.link,l=!!k&&!k.swapped,v=l?k.old:sim.info;if(v!==vis)dress(v);
   if(l!==low||k!==LK){low=l;LK=k;if(l)moveTo(W0,k,-sim.fp(k.old,k.x));else if(vis.floor){W0.position.set(0,0,0);W0.rotation.y=0;W0.updateMatrixWorld(true)}}
   const dk=k?sim.linkD:99;W0.visible=!!vis.floor||!!k&&dk<k.P.dm+10.8;
   if(k&&!l&&vis===sim.info&&(vis.up||vis.crossing)){ARR[k.P.kind][k.x].visible=sim.me.p<20;shaftCap.visible=!!vis.crossing&&sim.me.p>=20}if(l&&vis.crossing){shaftCap.visible=true;for(const K in ARR)for(const x of[1,2])ARR[K][x].visible=false}
   if(l)for(const o of forkV)if(o.f!==k.x)TUN[o.kind][o.f].visible=dk<k.P.dm+2;if(!l)for(const o of forkV)TUN[o.kind][o.f].visible=true;
   // 지상으로 나갈 때: 출구가 가까워질수록 바깥 빛이 조금씩 섞여 들어온다
-  const L=outL,b=L?ease(clamp((sim.me.p+3)/12)):0,M=(x,y)=>x+(y-x)*b;if(L){const q=Math.round(b*14)/14;if(q!==mixT){mixT=q;S.environment=q?S.userData.mix(L,q):S.userData.env}}
+  const L=outL,b=L?ease(clamp((sim.me.p+3)/12)):0,M=(x,y)=>x+(y-x)*b;if(L){const q=Math.round(b*56)/56;if(q!==mixT){mixT=q;S.environment=q?S.userData.mix(L,q):S.userData.env}}
   // 비친 빛의 방향도 자리와 함께 옮기고, 터널을 도는 동안 천천히 제자리로 돌린다
   {const y=k&&dk<k.P.L?k.P.rot*(1-ease(clamp(Math.max(0,dk)/k.P.L))):0,p=L?[0,1,2].map(i=>M([2,9,4][i],L.sp[i])):[2,9,4],c=Math.cos(y),s=Math.sin(y);S.environmentRotation.y=y;sunL.position.set(p[0]*c+p[2]*s,p[1],p[2]*c-p[0]*s)}
   S.environmentIntensity=L&&mixT>0?1:.95;hemi.intensity=L?M(1,L.hemi):1;sunL.intensity=L?M(.75,L.sun):.75;sunL.color.set('#fff8ea');if(L)sunL.color.lerp(bgC.set(L.sc),b);
@@ -245,7 +250,7 @@ const bgC=new T.Color();let mixT=-1;
 
 // 갈림길, 지상, 차 16종을 메뉴에서 미리 한 번씩 그려 둔다. 처음 보이는 순간 화면이 멈칫하지 않게 한다
 R.domElement.addEventListener('webglcontextrestored',refreshCars);
-const warmQ=[()=>{for(const k of['rain','snow'])R.initTexture(trackMat(k).map)},()=>ground.look(840,'snow'),()=>R.compile(S,cam),()=>warm(forkG),()=>warm(ground.G),...MODELS.map(m=>()=>{const c=SPEC[m].colors[0],v=makeCar(m,c);v.key=m+c;v.setSnow(true);S.add(v.G);warm(v.G);S.remove(v.G);(pool[v.key]??=[]).push(v)})];
+const warmQ=[()=>{for(const k of['rain','snow'])R.initTexture(trackMat(k).map)},()=>lookOut(840,'snow'),()=>R.compile(S,cam),()=>warm(W0),()=>warm(goArrow),()=>warm(ground.G),()=>S.userData.mix(baked,.5),...MODELS.map(m=>()=>{const c=SPEC[m].colors[0],v=makeCar(m,c);v.key=m+c;v.setSnow(true);S.add(v.G);warm(v.G);S.remove(v.G);(pool[v.key]??=[]).push(v)}),()=>{const v=makeCar(MODELS[0],SPEC[MODELS[0]].colors[0],{sticker:true});v.key=MODELS[0]+SPEC[MODELS[0]].colors[0]+'s';S.add(v.G);warm(v.G);S.remove(v.G);(pool[v.key]??=[]).push(v)},()=>R.compile(S,cam)];
 function warm(G){const old=[],on=o=>{old.push([o,o.visible,o.frustumCulled]);o.visible=true;o.frustumCulled=false};ground.set('exitRun',1);const hide=(P)=>{for(const o of P.children)if(o===G);else if(o===G.parent)hide(o);else if(!o.isLight){old.push([o,o.visible,o.frustumCulled]);o.visible=false}};hide(S);G.traverse(on);
   R.setRenderTarget(MRT);R.clear();R.render(S,mcam);R.setRenderTarget(null);for(const[o,v,f]of old){o.visible=v;o.frustumCulled=f}vis=null;fc=0}
 
@@ -347,12 +352,12 @@ try{level=+(localStorage.getItem('pk-lv')??.6)||0}catch{}
 if(q.has('lv'))level=+q.get('lv');
 function newSim(floor,o={}){for(const id of[...live.keys()])release(id);look=0;vis=null;unhit();
   sim=new Sim({level:o.level??level,home:o.home,at:o.at,sky:o.sky,floor,models,pick,say,forceDuel:o.duel,on:(e,c)=>{
-    if(e==='honk'||e==='pop'||e==='alone'){hornOf(c);if(e==='pop'){shake=.35;navigator.vibrate?.(80)}}else if(e==='slot')tone([587,440],.22,.05,'triangle');else if(e==='swap'){if(sim.crossing)flash('↑ B'+sim.floor,1)}else if(e==='toll')tone(620,.10,.05,'triangle');else if(e==='paid')tone([784,1047,1319],.16,.06,'triangle');else if(e==='land'){tone([420,560],.16,.05,'triangle')}else if(e==='lane'){tone([660,880],.10,.05,'triangle');navigator.vibrate?.(18)}else if(e==='turn')tone([523,784],.2,.04,'triangle');else if(e==='wheel')anchor=fx;else if(e==='scrape'){tone([1450,1720,1930],.24,.05,'sawtooth');shake=.3;navigator.vibrate?.(60)}else if(e==='fork'){if(sim.floor===3)ground.look(sim.clock,sim.sky);tone([523,784],.3,.05,'triangle')}else if(e==='kind')tone([700,1050],.16,.05,'triangle');else if(e==='roll')tone([92,118],.45,.05,'sawtooth');else if(e==='exit')flash(c+'번 출구');else if(e==='kiss'){tone(150,.12,.12,'triangle');shake=.5}else if(e==='wrong')tone([220,208],.5,.06)
+    if(e==='honk'||e==='pop'||e==='alone'){hornOf(c);if(e==='pop'){shake=.35;navigator.vibrate?.(80)}}else if(e==='slot')tone([587,440],.22,.05,'triangle');else if(e==='swap'){if(sim.crossing)flash('↑ B'+sim.floor,1)}else if(e==='toll')tone(620,.10,.05,'triangle');else if(e==='paid')tone([784,1047,1319],.16,.06,'triangle');else if(e==='land'){tone([420,560],.16,.05,'triangle')}else if(e==='lane'){tone([660,880],.10,.05,'triangle');navigator.vibrate?.(18)}else if(e==='turn')tone([523,784],.2,.04,'triangle');else if(e==='wheel')anchor=fx;else if(e==='scrape'){tone([1450,1720,1930],.24,.05,'sawtooth');shake=.3;navigator.vibrate?.(60)}else if(e==='fork'){if(sim.floor===3)lookOut(sim.clock,sim.sky);tone([523,784],.3,.05,'triangle')}else if(e==='kind')tone([700,1050],.16,.05,'triangle');else if(e==='roll')tone([92,118],.45,.05,'sawtooth');else if(e==='exit')flash(c+'번 출구');else if(e==='kiss'){tone(150,.12,.12,'triangle');shake=.5}else if(e==='wrong')tone([220,208],.5,.06)
     else if(e==='ramp'){tone([420,630],.16,.05,'triangle')}
     else if(e==='block'||e==='won'||e==='wall')tone([660,880],.12,.05,'triangle');
     else if(e==='touch'){if(performance.now()-lastTone>130){lastTone=performance.now();tone(980,.07,.05)}}
     else if(e==='crash')impact(c);else if(e==='fight')setTimeout(end,500);else if(e==='win'){tone([523,659,784],.4,.05,'triangle');setTimeout(end,350)}}});
-  base=0;ground.look(sim.clock,sim.sky)}
+  base=0;lookOut(sim.clock,sim.sky)}
 function flash(t,quick){$('#ramp b').textContent=t;$('#ramp').classList.remove('on','q');void $('#ramp').offsetWidth;$('#ramp').classList.add(quick?'q':'on')}
 
 // --- 충돌 ---
@@ -386,7 +391,7 @@ function hitFx(dt){const h=hitS;if(!h)return;h.t+=dt;if(h.t<=0)return;const t=h.
 let fc=0,warmN=0;function draw(dt){fc++;
   if(!sim)return;const me=sim.me;blinkT+=dt;const lit=(blinkT*1.5%1)<.5;
   const wz=p=>-p; // p가 커지면 앞(-z)
-  join3();const out=place==='exitRun',mw=sim.world(me);if(prep.length&&fc%9===0)prep.shift()();
+  join3();const out=place==='exitRun',mw=sim.world(me);
   const all=[...sim.A,...sim.C,...sim.off,...sim.ops,...sim.ex,...(sim.low||[])];for(const c of[sim.back,sim.ev,sim.F,sim.tail])if(c)all.push(c);if(sim.mode==='exitRun')all.push(...sim.B);
   const seen=new Set();
   for(const c of all){if(seen.has(c.id))continue;const w=sim.world(c);if(!w||Math.hypot(w.lat-mw.lat,w.p-mw.p)>(sim.floor&&!c.low?58:42))continue;seen.add(c.id);const v=view(c);
@@ -431,8 +436,8 @@ let gaugeKey='',gaugeT='';function gauge(){
   else if(BR&&gd<5&&me.paid)u('정산 완료',B);
   else if(g>=9&&m==='join')u('앞차 없음',B);
   else u(`${BR&&g>=gd-.01?'차단기':'앞차'} ${D}m`,B);
-  $('#cue').textContent=big?t:'';$('#cue').style.background=c;
-  const gk=t+c+(g>=9?9:g.toFixed(1))+Math.round(clamp(g/6)*260);if(gk!==gaugeKey&&(t!==gaugeT||fc%2===0)){gaugeKey=gk;gaugeT=t;const w=640,h=220;cg.fillStyle='#05080b';cg.fillRect(0,0,w,h);cg.fillStyle=c;cg.textAlign='center';const bar=g<9||m!=='join';cg.font='64px "Do Hyeon"';cg.fillText(t,w/2,bar?88:130);
+  txt('#cue',big?t:'');sty('#cue','background',c);
+  const gk=t+c+(g>=9?9:g.toFixed(1))+Math.round(clamp(g/6)*260);if(gk!==gaugeKey&&(t!==gaugeT||fc%5===0)){gaugeKey=gk;gaugeT=t;const w=640,h=220;cg.fillStyle='#05080b';cg.fillRect(0,0,w,h);cg.fillStyle=c;cg.textAlign='center';const bar=g<9||m!=='join';cg.font='64px "Do Hyeon"';cg.fillText(t,w/2,bar?88:130);
   if(bar){const x=60,bw=520,y=122,X=v=>x+bw*clamp(v/6);cg.fillStyle='#2a333b';cg.fillRect(x,y,bw,30);cg.fillStyle='#8fa3b3';cg.fillRect(x,y,X(g)-x,30);
   cg.fillStyle='#fff';cg.beginPath();cg.arc(X(g),y+15,24,0,7);cg.fill();cg.strokeStyle='#05080b';cg.lineWidth=7;cg.stroke();}clusterT.needsUpdate=true}
   const ex=EXITS[sim.home],off=!!sim.route&&sim.route!==sim.home&&!!sim.floor,ck=clockT(sim.clock),nk=ck+sim.floor+m+sim.home+sim.exit+sim.route+sim.crossing;if(nk!==naviKey){naviKey=nk;const T=(s,z,y,k)=>{ng.fillStyle=k;ng.font=z+'px "Do Hyeon"';ng.fillText(s,256,y)};ng.fillStyle='#0b2036';ng.fillRect(0,0,512,300);ng.font='32px "Do Hyeon"';ng.fillStyle=sim.hour.busy?'#ff9d6b':'#cfe0ee';ng.textAlign='left';ng.fillText(ck.split(' ')[1],22,42);if(sim.sky!=='clear'){ng.fillStyle='#cfe0ee';ng.textAlign='right';ng.fillText(SKIES[sim.sky].n,490,42)}ng.textAlign='center';
@@ -442,8 +447,10 @@ let gaugeKey='',gaugeT='';function gauge(){
 // 저녁 5:50처럼 보여 준다
 const clockT=c=>{c=Math.floor(c);const h=Math.floor(c/60)%24,n=c<720?'오전':c<840?'낮':c<1050?'오후':c<1200?'저녁':c<1500?'밤':'새벽';return n+' '+(h%12||12)+':'+String(c%60).padStart(2,'0')};let ckKey='';
 const fmt=t=>{const m=Math.floor(t);return m<60?`${m}분째`:`${Math.floor(m/60)}시간 ${m%60}분째`};
+// 화면 글자와 막대는 값이 바뀔 때만 고친다. 매번 고치면 화면 배치를 다시 계산하느라 느려진다
+const seenH={},txt=(q,v)=>{if(seenH[q]!==v){seenH[q]=v;$(q).textContent=v}},sty=(q,k,v)=>{if(seenH[q+k]!==v){seenH[q+k]=v;$(q).style[k]=v}};
 function hudDom(dt){
-  const FL=sim.crossing&&sim.link&&!sim.link.swapped?sim.link.old.floor:sim.floor;$('#fl').textContent=(sim.mode==='exitRun'&&sim.me.p<TOP||sim.mode==='join'&&sim.climb&&sim.me.q<-.4?'↑':'')+(FL?'B'+FL:'지상');$('#fl').style.background=ACC[FL]||'#0b6a42';$('#goal').textContent=`${EXITS[sim.home].n} · ${EXITS[sim.home].home}`;{const r=$('#route'),x=sim.crossing||sim.route;r.textContent=!x||!sim.floor?'':'지금 '+x+'번 길';r.classList.toggle('off',x!==sim.home)}{const tn=state==='play'&&!sim.canPick?sim.turnSide:0,on=state==='play'&&(sim.canPick||!!tn&&!(me0().free&&sim.linkD>6)),F=$('#fork');F.classList.toggle('on',on);if(on&&F.dataset.t!==String(tn)){F.dataset.t=tn;const[a,b]=F.querySelectorAll('span');a.innerHTML=tn?'1번 출구<small>누른 채 왼쪽으로 밀어 꺾기</small>':'1번 출구<small>누른 채 왼쪽으로 밀기</small>';b.innerHTML=tn?'2번 출구<small>누른 채 오른쪽으로 밀어 꺾기</small>':'2번은 더 앞에<small>똑바로 가기</small>'}if(on)for(const b of $('#fork').querySelectorAll('span'))b.classList.toggle('sel',sim.wheel<-.12&&b.dataset.x==='1')}{const d=sim.duel,on=state==='play'&&d?.ph==='lock'&&d.t>=.25;$('#duel').classList.toggle('on',on);{const k=on?d.hop?'h'+sim.home:'d':'';if(k&&k!==$('#duel').dataset.k){$('#duel').dataset.k=k;const[a,b]=$('#duel').querySelectorAll('span');a.innerHTML=(d.hop?'옆질러 가기<small>'+EXITS[sim.home].n+' 쪽, 왼쪽으로 밀기':'앞질러 가기<small>왼쪽으로 밀기')+'</small>';b.innerHTML=(d.hop?'그대로 가기<small>오른쪽으로 밀기':'기다리기<small>오른쪽으로 밀기')+'</small>'}}if(on)$('#duel i').style.width=clamp(1-d.t/DUEL_T)*100+'%'}$('#fork i').style.width=($('#fork p').style.visibility=sim.mode==='join'?'hidden':'',sim.canPick?sim.pickLeft:sim.me.free?clamp(1-sim.linkD/10-.4):.7)*100+'%';$('#hint').style.visibility=sim.steering||sim.duel?.ph==='lock'?'hidden':'';$('#tm b').textContent=fmt(sim.t);{const c=clockT(sim.clock),k=c+sim.hour.k+sim.sky;if(k!==ckKey){ckKey=k;$('#tm small').innerHTML=`<i class="${sim.hour.busy?'busy':''}">${c}</i>${sim.sky==='clear'?'':' · '+SKIES[sim.sky].n}`}}rage(dt);const p=sim.pat;$('#pat i').style.width=p+'%';$('#pat i').style.background=p>50?'#3fdc8f':p>25?'#ffd84a':'#ff5a48';
+  const FL=sim.crossing&&sim.link&&!sim.link.swapped?sim.link.old.floor:sim.floor;txt('#fl',(sim.mode==='exitRun'&&sim.me.p<TOP||sim.mode==='join'&&sim.climb&&sim.me.q<-.4?'↑':'')+(FL?'B'+FL:'지상'));sty('#fl','background',ACC[FL]||'#0b6a42');txt('#goal',`${EXITS[sim.home].n} · ${EXITS[sim.home].home}`);{const r=$('#route'),x=sim.crossing||sim.route;txt('#route',!x||!sim.floor?'':'지금 '+x+'번 길');r.classList.toggle('off',x!==sim.home)}{const tn=state==='play'&&!sim.canPick?sim.turnSide:0,on=state==='play'&&(sim.canPick||!!tn&&!(me0().free&&sim.linkD>6)),F=$('#fork');F.classList.toggle('on',on);if(on&&F.dataset.t!==String(tn)){F.dataset.t=tn;const[a,b]=F.querySelectorAll('span');a.innerHTML=tn?'1번 출구<small>누른 채 왼쪽으로 밀어 꺾기</small>':'1번 출구<small>누른 채 왼쪽으로 밀기</small>';b.innerHTML=tn?'2번 출구<small>누른 채 오른쪽으로 밀어 꺾기</small>':'2번은 더 앞에<small>똑바로 가기</small>'}if(on)for(const b of $('#fork').querySelectorAll('span'))b.classList.toggle('sel',sim.wheel<-.12&&b.dataset.x==='1')}{const d=sim.duel,on=state==='play'&&d?.ph==='lock'&&d.t>=.25;$('#duel').classList.toggle('on',on);{const k=on?d.hop?'h'+sim.home:'d':'';if(k&&k!==$('#duel').dataset.k){$('#duel').dataset.k=k;const[a,b]=$('#duel').querySelectorAll('span');a.innerHTML=(d.hop?'옆질러 가기<small>'+EXITS[sim.home].n+' 쪽, 왼쪽으로 밀기':'앞질러 가기<small>왼쪽으로 밀기')+'</small>';b.innerHTML=(d.hop?'그대로 가기<small>오른쪽으로 밀기':'기다리기<small>오른쪽으로 밀기')+'</small>'}}if(on)$('#duel i').style.width=clamp(1-d.t/DUEL_T)*100+'%'}sty('#fork p','visibility',sim.mode==='join'?'hidden':'');sty('#fork i','width',((sim.canPick?sim.pickLeft:sim.me.free?clamp(1-sim.linkD/10-.4):.7)*100).toFixed(1)+'%');sty('#hint','visibility',sim.steering||sim.duel?.ph==='lock'?'hidden':'');txt('#tm b',fmt(sim.t));{const c=clockT(sim.clock),k=c+sim.hour.k+sim.sky;if(k!==ckKey){ckKey=k;$('#tm small').innerHTML=`<i class="${sim.hour.busy?'busy':''}">${c}</i>${sim.sky==='clear'?'':' · '+SKIES[sim.sky].n}`}}rage(dt);const p=sim.pat;sty('#pat i','width',p.toFixed(1)+'%');sty('#pat i','background',p>50?'#3fdc8f':p>25?'#ffd84a':'#ff5a48');
   if(sim.sky!=='clear'&&!sim.skySaid&&sim.t>4&&bubT<=0){sim.skySaid=1;say('sky_'+sim.sky)}rainS(state==='play'&&sim.sky==='rain'&&!sim.floor?.02+.10*clamp((sim.me.p-3)/6):0);
   if((bubT-=dt)<=0){$('#bub').classList.remove('on');prio=0}
   if(eng&&!mute){const v=sim.me.v;eng.o.frequency.value=38+v*9+(hold?10:0);eng.o2.frequency.value=76+v*18;eng.g.gain.value=state==='play'&&!hitS?.035+(hold?.02:0):0}else if(eng)eng.g.gain.value=0;
@@ -457,11 +464,11 @@ const recT=v=>{const t=Math.round(v*10);return Math.floor(t/600)+':'+(t%600/10).
 const recs=now=>`<div class="rec"><small>층별 최고 기록</small><ol>${[4,5,6,7,8].map(f=>`<li${f===now?' class="now"':''}><i style="background:${ACC[f]}">B${f}</i><b${best[f]?'':' class="none"'}>${best[f]?recT(best[f]):'없음'}</b></li>`).join('')}</ol></div>`;
 function menu(){state='menu';card.innerHTML=`<div class="col"><h1>주차장 탈출</h1><p>누르면 직진, 떼면 브레이크.<br>통로 입구와 지상 2차선에서는<br>누른 채 좌우로 밀어 핸들을 돌려요.<br>오르막에 타면 지상까지!<br>층마다 나오는 차를 막으세요.<br>껴주면 동승자가 화내고, 부딪히면 끝나요.</p></div><div class="col">${recs()}<button class="go">층 뽑고 출발</button></div>`;card.className='on';card.querySelector('.go').onclick=()=>{audio();spin()}}
 // 층과 나가야 할 출구를 차례로 뽑는다
-function spin(){state='spin';card.className='on solid';const f=4+Math.floor(Math.random()*5),x=1+Math.floor(Math.random()*2),hs=Object.keys(STARTS),hk=hs[Math.floor(Math.random()*hs.length)],at=Math.round((STARTS[hk][0]+Math.random()*(STARTS[hk][1]-STARTS[hk][0]))/5)*5,wr=Math.random(),sky=wr<.4?'clear':wr<.7?'rain':'snow';card.innerHTML='<div class="col"><small>내 차가 있는 층은</small><div class="slot">B8</div><p class="msg">&nbsp;</p></div><div class="col"><div class="exit"><small>오늘 나가야 할 출구는</small><b>?</b><span>&nbsp;</span></div><div class="wx"><div><small>출발 시간</small><b>?</b><span>&nbsp;</span></div><div><small>바깥 날씨</small><b>?</b><span>&nbsp;</span></div></div></div>';const A=s=>card.querySelector(s),e=A('.slot'),b=A('.exit b');
+function spin(){state='spin';card.className='on solid';const f=4+Math.floor(Math.random()*5),x=1+Math.floor(Math.random()*2),hs=Object.keys(STARTS),hk=hs[Math.floor(Math.random()*hs.length)],at=Math.round((STARTS[hk][0]+Math.random()*(STARTS[hk][1]-STARTS[hk][0]))/5)*5,wr=Math.random(),sky=wr<.4?'clear':wr<.7?'rain':'snow';warmQ.push(()=>lookOut(at,sky));for(let i=0;i<6;i++)warmQ.push(()=>R.initTexture(pillarAt(f,i)));card.innerHTML='<div class="col"><small>내 차가 있는 층은</small><div class="slot">B8</div><p class="msg">&nbsp;</p></div><div class="col"><div class="exit"><small>오늘 나가야 할 출구는</small><b>?</b><span>&nbsp;</span></div><div class="wx"><div><small>출발 시간</small><b>?</b><span>&nbsp;</span></div><div><small>바깥 날씨</small><b>?</b><span>&nbsp;</span></div></div></div>';const A=s=>card.querySelector(s),e=A('.slot'),b=A('.exit b');
   const roll=(n,set,done)=>{let i=0;const k=()=>{set(i>=n,i);tone(500+i*14,.03,.03,'triangle');if(i++<n)setTimeout(k,45+i*i*.8);else{tone([660,990],.2,.05,'triangle');done()}};k()};
   roll(15,z=>{const v=z?f:3+Math.floor(Math.random()*6);e.textContent='B'+v;e.style.color=ACC[v]},()=>{A('.msg').textContent={3:'천국이네요',4:'나쁘지 않아요',5:'딱 중간이에요',6:'갈 길이 좀 머네요',7:'각오하세요',8:'하필 맨 아래층'}[f]+(best[f]?`. 최고 기록 ${recT(best[f])}`:'');
     setTimeout(()=>{A('.exit').classList.add('on');roll(9,(z,i)=>{b.textContent=(z?x:i%2+1)+'번 출구'},()=>{A('.exit span').textContent=EXITS[x].to+' 방면';A('.exit').classList.add('hit');const[tb,wb]=card.querySelectorAll('.wx b'),[ts,ws]=card.querySelectorAll('.wx span'),names=['오전','점심','오후','저녁','마감'],skies=Object.values(SKIES);
-      setTimeout(()=>{A('.wx').classList.add('on');roll(9,(z,i)=>{tb.textContent=z?clockT(at):names[i%5];wb.textContent=z?SKIES[sky].n:skies[i%3].n},()=>{ts.textContent={am:'한산한 시간',lunch:'막히는 점심시간',pm:'보통',eve:'막히는 저녁 시간',last:'제일 막히는 마감 시간'}[hk];ws.textContent={clear:'길 상태 좋음',rain:'조금 미끄러움',snow:'많이 미끄러움'}[sky];tb.parentNode.classList.toggle('bad',['lunch','eve','last'].includes(hk));wb.parentNode.classList.toggle('bad',sky!=='clear');setTimeout(()=>start(f,x,at,sky),1900)})},380)})},420)})}
+      setTimeout(()=>{A('.wx').classList.add('on');roll(9,(z,i)=>{tb.textContent=z?clockT(at):names[i%5];wb.textContent=z?SKIES[sky].n:skies[i%3].n},()=>{ts.textContent={am:'한산한 시간',lunch:'막히는 점심시간',pm:'보통',eve:'막히는 저녁 시간',last:'제일 막히는 마감 시간'}[hk];ws.textContent={clear:'길 상태 좋음',rain:'조금 미끄러움',snow:'많이 미끄러움'}[sky];tb.parentNode.classList.toggle('bad',['lunch','eve','last'].includes(hk));wb.parentNode.classList.toggle('bad',sky!=='clear');let w=0;const go=()=>warmQ.length&&w++<50?setTimeout(go,60):start(f,x,at,sky);setTimeout(go,1900)})},380)})},420)})}
 function start(f,x,at,sky){newSim(f,{home:x,at,sky});hold=fingers.size>0;document.body.classList.toggle('hold',hold);state='play';card.className='';$('#hud').className='on';flash(`B${f} 출발!`);say(Math.random()<.7?'start_'+sim.hour.k:'start')}
 function end(){if(state!=='play'||!sim.over)return;state='end';hold=false;const o=sim.over,s=sim.stat,m=Math.floor(sim.t),tm=m<60?`${m}분`:`${Math.floor(m/60)}시간 ${m%60}분`;let h,p,t;const at=sim.floor?'B'+sim.floor:sim.me.p<TOP?sim.exit+'번 출구 오르막':'지상',E=EXITS[sim.home],bad=sim.exit&&sim.exit!==sim.home;level=clamp(sim.lv+(o.ok?.4:-.35),0,1.8);try{localStorage.setItem('pk-lv',level)}catch{}
   const sf=sim.start,was=best[sf],fresh=o.ok&&!bad&&(!was||sim.sec<was);if(fresh){best[sf]=Math.round(sim.sec*10)/10;try{localStorage.setItem('pk-best',JSON.stringify(best))}catch{}}
@@ -487,8 +494,9 @@ addEventListener('keydown',e=>{if(state==='play'&&sim.duel){if(e.code==='ArrowLe
 
 size();
 let last=0;const STEP=1/60;let acc=0;
-function advance(dt){acc+=Math.min(dt,.1);while(acc>=STEP){acc-=STEP;if(state==='play'&&sim&&!sim.over)keySteer(STEP),sim.step(STEP,hold)}}
-function frame(t){if(paused){last=t;return requestAnimationFrame(frame)}const dt=Math.min(.1,(t-last)/1000||.016);last=t;if(dt<.099){slow+=((dt>.024?1:0)-slow)*.02;if(slow>.6&&qual>.6){qual-=.15;slow=0;size()}}if(state==='play')advance(dt);if(state==='menu'||state==='spin'){if(sim&&!sim.over){acc+=dt;while(acc>=STEP){acc-=STEP;sim.step(STEP,false);sim.pat=100}}else newSim(5);if(warmQ.length&&++warmN%4===0)warmQ.shift()()}draw(dt);if(state==='play'||state==='end')hudDom(dt);requestAnimationFrame(frame)}
+// 화면에 그릴 때마다 지난 시간만큼 딱 맞춰 움직인다. 화면이 60, 90, 120번 어느 빠르기로 바뀌어도 한 장에 가는 거리가 고르다
+function advance(dt){dt=Math.min(dt,.1);const n=Math.max(1,Math.ceil(dt*57)),h=dt/n;for(let i=0;i<n;i++)if(state==='play'&&sim&&!sim.over)keySteer(h),sim.step(h,hold)}
+function frame(t){if(paused){last=t;return requestAnimationFrame(frame)}const dt=Math.min(.1,(t-last)/1000||.016);last=t;if(dt<.099){slow+=((dt>.024?1:0)-slow)*.02;if(slow>.6&&qual>.6){qual-=.15;slow=0;size()}}if(state==='play')advance(dt);if(state==='menu'||state==='spin'){if(sim&&!sim.over){acc+=dt;while(acc>=STEP){acc-=STEP;sim.step(STEP,false);sim.pat=100}}else newSim(5);if(warmQ.length&&++warmN%3===0)warmQ.shift()()}draw(dt);if(state==='play'||state==='end')hudDom(dt);requestAnimationFrame(frame)}
 
 const me0=()=>sim.me;
 if(q.has('cars')){ // 차 모양 확인용
@@ -496,4 +504,4 @@ if(q.has('cars')){ // 차 모양 확인용
   list.forEach((m,i)=>{const c=makeCar(m,SPEC[m].colors[+(q.get('ci')||0)]);const n=list.length;c.G.position.set((i-(n-1)/2)*3.2+1.4,0,-9);c.G.rotation.y=(back?0:Math.PI)+(+(q.get('r')||.5));c.setBrake(back);c.setHead(!back);S.add(c.G)});
   segs.forEach((g,i)=>g.position.z=6-i*SEG);floor.position.z=-40;exitS.visible=false;cam.fov=+(q.get('fov')||38);cam.aspect=W/H;cam.updateProjectionMatrix();cam.position.set(1.4,1.5,1.5);cam.lookAt(1.4,.8,-9);for(const g of segs){g.userData.RG.visible=g.userData.MG.visible=false;if(q.has('bare'))g.visible=false}sideG.visible=!q.has('bare');cam.updateMatrixWorld();uOn.value=0;$('#mirror').style.display='none';R.clear();R.render(S,cam);document.title='ready';
 }else{newSim(5);menu();requestAnimationFrame(frame)}
-window.__g={bench(n=30){R.info.autoReset=false;R.info.reset();draw(.016);const c=R.info.render.calls,tr=R.info.render.triangles;const g=R.getContext(),px=new Uint8Array(4);const t=performance.now();for(let i=0;i<n;i++){draw(.016);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,px)}const ms=(performance.now()-t)/n;R.info.autoReset=true;return{ms,calls:c,tr,px:R.domElement.width+'x'+R.domElement.height}},get sim(){return sim},get state(){return state},R,get err(){return window.__err},set pause(v){paused=v},start,draw,hud:hudDom,go(dt){advance(dt);draw(dt);hudDom(dt)}};
+window.__g={warm:()=>warmQ.length,bench(n=30){R.info.autoReset=false;R.info.reset();draw(.016);const c=R.info.render.calls,tr=R.info.render.triangles;const g=R.getContext(),px=new Uint8Array(4);const t=performance.now();for(let i=0;i<n;i++){draw(.016);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,px)}const ms=(performance.now()-t)/n;R.info.autoReset=true;return{ms,calls:c,tr,px:R.domElement.width+'x'+R.domElement.height}},get sim(){return sim},get state(){return state},R,get err(){return window.__err},set pause(v){paused=v},start,draw,hud:hudDom,go(dt){advance(dt);draw(dt);hudDom(dt)}};
