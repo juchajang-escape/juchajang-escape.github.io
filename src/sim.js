@@ -21,7 +21,7 @@ export const TYPES = { // near: 내 차가 이만큼 떨어져 있어야 나온�
   rush:  {n:'급한형',   g:2, near:1.1, need:2.4, rate:.66, brave:.7, gap:.7,  lag:.05, blink:.4},
 };
 // 난폭함: 끼어드는 차가 노리는 틈(near·need, 작을수록 좁은 틈에도 들이댄다), 들어오는 빠르기(rate), 망설이는 시간(cue), 다음 차까지 쉬는 시간(every), 사나운 운전자 비율(mix)
-export const WILD={near:.84,rate:1.13,cue:.87,every:.89,mix:.33};
+export const WILD={near:.97,rate:1.04,cue:.97,every:1.03,mix:.22};
 for(const k in TYPES)if(k!=='yield'){const t=TYPES[k];t.near*=WILD.near;t.need=Math.max(1.5,t.need*(1+WILD.near)/2);t.rate*=WILD.rate;t.brave=Math.min(1,t.brave+(1-WILD.near)*.6)}
 export const DIFF = {
   easy:{n:'하', s:'평일 오전',     mix:[40,35,25], cue:.95, drain:.50, dens:.60, every:[3.2,4.8], flow:4.0, duel:.2, tol:1.4, wide:1.7, pity:2.5},
@@ -29,7 +29,7 @@ export const DIFF = {
   hard:{n:'상', s:'크리스마스이브', mix:[10,25,65], cue:.5,  drain:1.2, dens:1,   every:[1.4,2.4], flow:4.4, duel:.7, tol:.7,  wide:1.2, pity:6},
 };
 // 전체 난이도. help: 앞차에 붙을 때 속도를 덜어 주는 정도(클수록 덜 도와준다), drain: 인내심이 닳는 빠르기(by: 출발 층별. 깊을수록 오래 걸리므로 천천히), floor: 가장 쉬울 때의 단계
-export const HARD={help:9,drain:1.2,hurt:1.4,min:1,by:{3:1.2,4:.83,5:.63,6:.54,7:.52,8:.42}};
+export const HARD={help:9,drain:1.2,hurt:1.4,min:1,by:{3:1.2,4:.97,5:.7,6:.52,7:.35,8:.26}};
 // 난이도는 고르지 않는다. 0(한산)~2(지옥) 사이를 게임이 알아서 오간다.
 export function blend(lv){const x=clamp(lv,0,2),a=x<1?DIFF.easy:DIFF.mid,b=x<1?DIFF.mid:DIFF.hard,t=x<1?x:x-1,m=(p,q)=>Array.isArray(p)?p.map((v,i)=>v+(q[i]-v)*t):p+(q-p)*t,o={};for(const k in a)if(k!=='n'&&k!=='s')o[k]=m(a[k],b[k]);o.cue*=WILD.cue;o.every=o.every.map(v=>v*WILD.every);const g=o.mix,w=WILD.mix;o.mix=[g[0]*(1-w),g[1]*(1-w*.4),0];o.mix[2]=100-o.mix[0]-o.mix[1];return o}
 export const EXITS = {1:{n:'1번 출구',to:'영통·동탄',home:'영통'}, 2:{n:'2번 출구',to:'호매실·광교·의왕',home:'광교'}};
@@ -50,6 +50,7 @@ const W_CUT = {yield:1,novice:1,sense:3,tail:3,dazed:2,sneak:3,ram:7,rush:2,wall
 const W_JOIN= {yield:1,novice:1,sense:3,tail:2,dazed:3,sneak:1,ram:1,rush:2,wall:7};
 export const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), ease=t=>t*t*(3-2*t);
 export const GATE=.7; // 정산 차단기: 출발 층에서 통로 입구(dm) 바로 앞 이만큼에 바가 있다
+export const GOAL=74; // 탈출하는 자리. 지상 2차선은 TOP부터 여기까지
 export const TOP=16; // 출구 오르막이 지상과 만나는 지점
 const ARC=6.83, Q0=.13; // 통로에서 차선까지 도는 길이, 대기선
 // --- 층 끝 갈림길에서 다음 자리까지 끊기지 않고 이어지는 길 ---
@@ -90,10 +91,12 @@ export function extent(o,L,W,half=1.02){
 // 두 차가 닿았는지(기울어진 네모끼리)
 function touch(a,b){const X=[(a.L||ME.L)/2,(a.W||ME.W)/2-.05],Y=[b.L/2,b.W/2-.05],f=[-Math.sin(a.yaw),Math.cos(a.yaw)],g=[-Math.sin(b.yaw||0),Math.cos(b.yaw||0)],dx=b.lat-a.lat,dy=b.p-a.p;
   for(const[u,v]of[f,[f[1],-f[0]],g,[g[1],-g[0]]])if(Math.abs(dx*u+dy*v)>=X[0]*Math.abs(f[0]*u+f[1]*v)+X[1]*Math.abs(f[1]*u-f[0]*v)+Y[0]*Math.abs(g[0]*u+g[1]*v)+Y[1]*Math.abs(g[1]*u-g[0]*v))return false;return true}
-// 오르막에서 앞차가 서는 일. none: 안 설 확률(출발 층이 한 층 깊어질 때마다 deep만큼 늘린다. 지나는 오르막이 많아서다), two: 두 번 설 확률, t: 서 있는 시간, roll: 다시 출발할 때 뒤로 밀릴 확률, near: 내가 이만큼 다가가면 다시 움직일 준비를 한다. 차단기를 막 지난 첫 오르막에서는 꼭 선다
-export const HILL={none:.2,deep:.115,two:.2,t:[.6,1.7],roll:.45,near:5.8};
+// 오르막마다 앞차가 꼭 선다(B7·B8은 오르막이 많아서 한 번씩만, 덜 밀린다). two: 두 번 설 확률, t: 서 있는 시간, roll: 다시 출발할 때 뒤로 밀릴 확률, near: 내가 이만큼 다가가면 다시 움직일 준비를 한다
+export const HILL={two:.1,t:[.6,1.5],roll:.25,near:6.2};
 // 내 뒤로 따라오는 차 수: 적어도 min대, 못 끼어든 차까지 더해 max대
 export const BACK={min:3,max:6};
+// 지상으로 나오면 동승자 마음이 조금 풀리고(ease), 그 뒤로는 천천히 화가 난다(drain배)
+export const OUT={ease:22,drain:.4};
 const KEEP=-2.9; // 나오는 길목 앞에서 기다리는 자리
 export class Sim {
   constructor({level=.8, home, at=840, sky='clear', floor=5, rnd=Math.random, models, pick, say=()=>{}, on=()=>{}, forceDuel=false}){
@@ -239,7 +242,7 @@ export class Sim {
   hit(c,why){if(this.hold||this.me.v>.6){this.crash(c,why);return true}this.me.v=0;return false}
   step(dt,hold){
     if(this.over)return;
-    const me=this.me;this.t+=dt;this.sec=(this.sec||0)+dt;const h=slotAt(this.clock);if(h!==this.hour){this.hour=h;this.on('slot',h);this.say('to_'+h.k)}this.kt-=dt;this.soft-=dt;if(this.pat<30)this.adj(-.02*dt);this.rel=hold?0:this.rel+dt;this.hold=hold;this.hurt(HARD.drain*HARD.by[this.start]*this.D.drain*(this.jam>0?.7:1)*dt*(this.link&&(this.climb?this.mode==='join'&&this.me.q<-.4:this.me.p<0)?0:1));
+    const me=this.me;this.t+=dt;this.sec=(this.sec||0)+dt;const h=slotAt(this.clock);if(h!==this.hour){this.hour=h;this.on('slot',h);this.say('to_'+h.k)}this.kt-=dt;this.soft-=dt;if(this.pat<30)this.adj(-.02*dt);this.rel=hold?0:this.rel+dt;this.hold=hold;this.hurt(HARD.drain*HARD.by[this.start]*(this.mode==='exitRun'?OUT.drain:1)*this.D.drain*(this.jam>0?.7:1)*dt*(this.link&&(this.climb?this.mode==='join'&&this.me.q<-.4:this.me.p<0)?0:1));
     if(this.mode!=='exitRun')this.prune();
     const wa=this.wave(this.wa,dt),wb=this.wave(this.wb,dt),was=this.touch;
     if(this.crossing||this.mode==='exitRun')this.grade();
@@ -507,25 +510,25 @@ export class Sim {
     this.me={p:k.d+z,v:this.me.v,pitch:this.me.pitch,lat:0,yaw:0,front:k.d+z+ME.L/2};this.A=[];if(k.w){k.w.p=k.dw+z;this.A.push(k.w)}for(const[c,d]of k.ws){c.p=d+z;this.A.push(c)}let p=7.4;for(let i=0;i<5;i++){this.A.push(this.car(p));p+=5.6+this.r(.6,2)}this.tow(k,z);
     this.ops=[];this.bays=new Set([2]); // 층 입구는 하나. 두 대가 줄 서 있고, 앞의 차가 들어가면 다음 차가 바로 이어서 나온다
     for(const i of[0,1]){const c=this.car(0,{});if(c.type==='yield'||c.type==='novice'){c.type='sneak';c.T=TYPES.sneak}const q=i?-5.7/ARC:.03;Object.assign(c,pose(q,2*BAY),{q,op:2*BAY,st:i?'line':'wait',cue:0,sig:!i||this.rnd()<c.T.blink,mouth:1,barge:this.rnd()<BARGE});if(c.barge)c.sig=false;this.ops.push(c)}
-    this.setInfo();this.flow(this.A,this.info,0);this.hills(!!k.old.gs);
+    this.setInfo();this.flow(this.A,this.info,0);this.hills();
     this.on('land',this.floor);
   }
   goUp(x,through){
     if(!through||this.route||this.floor<=3)this.route=x;if(this.floor>3){this.floor--;this.adj(.05);this.on('ramp',this.floor);this.land(x);return}
     this.enter(x);this.exit=x;this.mid=false;this.sg=x===1?1:-1;this.mode='exitRun';this.floor=0;this.climb=false;this.luck();const k=this.link,z=PE-k.P.L;
     this.me={p:k.d+z,v:this.me.v,pitch:this.me.pitch,lat:0,yaw:0,front:k.d+z+ME.L/2};this.A=[];if(k.w){k.w.p=k.dw+z;this.A.push(k.w)}for(const[c,d]of k.ws){c.p=d+z;this.A.push(c)}this.B=[];this.ev=null;this.la=0;this.mid0=LANE*this.sg/2;this.lanes=0;this.zone=0;this.wheel=0;
-    this.sun=0;let p=2;for(let i=0;i<7;i++){this.A.push(this.car(p));const g=this.loose(this.A.at(-1),.25);p+=5.6+Math.max(g,this.r(.6,2))}p=9;for(let i=0;i<6;i++){const c=this.car(p,{lat:LANE*this.sg});this.B.push(c);p+=5.6+Math.max(this.loose(c,.45),this.r(.6,2.4))}
-    this.tow(k,z);this.next=.7;this.info={...this.info,fid:++this.fid,floor:0};this.goal=34;this.hills(!!k.old.gs);this.skid=this.sky!=='snow'?[]:this.rnd()<.6?[this.r(1.2,3),this.r(6,8.5)]:[this.r(1.5,6)];this.on('exit',x);
+    this.sun=0;let p=2;for(let i=0;i<14;i++){this.A.push(this.car(p));const g=this.loose(this.A.at(-1),.25);p+=5.6+Math.max(g,this.r(.6,2))}p=9;for(let i=0;i<13;i++){const c=this.car(p,{lat:LANE*this.sg});this.B.push(c);p+=5.6+Math.max(this.loose(c,.62),this.r(.6,2.4))}
+    this.tow(k,z);this.next=.7;this.info={...this.info,fid:++this.fid,floor:0};this.goal=GOAL;this.hills();this.skid=this.sky!=='snow'?[]:this.rnd()<.6?[this.r(1.2,3),this.r(6,8.5)]:[this.r(1.5,6)];if(this.sky==='snow')this.skid.push(this.r(22,38),this.r(46,64));this.on('exit',x);
     if(x!==this.home){this.t+=12;this.hurt(20);this.say('wrong');this.on('wrong')}else this.say('right');
   }
   // 층 사이 오르막: 굽이를 돌면 앞차가 서 있다. 내가 뒤에 다가가야 잠시 뒤 다시 움직인다. 두 번이면 조금 더 가서 또 선다
-  hills(first){const P=this.link.P,z=PE-P.L,D=P.L-P.dm,u=this.rnd(),none=HILL.none+HILL.deep*Math.max(0,this.start-4),n=u<HILL.two?2:first||u<1-none?1:0,at=(a,b)=>P.dm+D*this.r(a,b)+z;
+  hills(){const P=this.link.P,z=PE-P.L,D=P.L-P.dm,u=this.rnd(),n=u<HILL.two&&this.start<7?2:1,at=(a,b)=>P.dm+D*this.r(a,b)+z;
     this.hill=n===2?[at(.46,.56),at(.84,.98)]:n?[at(.62,.88)]:[];this.hillc=null;
     if(n){const c=this.A[0];if(!c||c.p>this.hill[0]+1){const q=this.car(this.hill[0]);q.v=0;this.A.unshift(q)}}}
   grade(){const h=this.hill,c=this.A[0];if(!h?.length||!c||c.side||c.p>4)return; // 한 대가 정한 자리에서 선다
     if(c.p<h[0]-1||this.gp!==null&&!c.paid)return;
     if(c.p-c.L/2-this.me.front>HILL.near){c.halt=Math.max(c.halt||0,.2);c.noslip=true;return}
-    h.shift();c.halt=this.r(...HILL.t);c.noslip=c.p>PE-1||this.rnd()>HILL.roll;this.stat.hill=(this.stat.hill||0)+1;if(this.rnd()<.6)this.say('hill')}
+    h.shift();c.halt=this.r(...HILL.t);c.noslip=c.p>PE-1||this.rnd()>HILL.roll*(this.start<7?1:.5);this.stat.hill=(this.stat.hill||0)+1;if(this.rnd()<.6)this.say('hill')}
   // 정산 차단기: 차마다 바 앞에 서야 번호판을 읽고 정산한 뒤 바가 올라간다. 0은 내 차선, 1은 옆 차선
   toll(Q,g,dt,G,me){
     const L=me?[...this.C,...(this.back?[this.back]:[]),me,...Q]:Q;let open=false,c=null;for(const o of L){const h=(o===me?ME.L:o.L)/2,f=o.p+h,r=o.p-h;if(o.paid){if(r<G+.35&&f>G-7)open=true}else if(f<G+.2)c=o;else if(o!==me)o.paid=true}
@@ -544,12 +547,14 @@ export class Sim {
   // 앞차와 멀찍이 떨어져 가는 차. 이 앞의 틈으로 차선을 바꿀 수 있다
   loose(c,k){if(this.rnd()>=k)return 0;return c.gapWant=this.r(7,8.8)}
   // 옆 차선의 차가 넘지 말아야 할 곳: 내 차가 그 차선에 걸쳤거나, 끼어들려는 차가 앞에 있을 때
-  sideLim(c){const me=this.me,e=this.ev;let m=1e9;if(c.p<me.p&&(me.lat-this.la)*this.sg+ME.W/2*Math.cos(me.yaw)+ME.L/2*Math.abs(Math.sin(me.yaw))>LANE-c.W/2-.15)m=me.p-ME.L/2-.1;if(e&&e!==c&&e.q<.6&&e.p>c.p)m=Math.min(m,e.p-e.L/2);return m}
+  sideLim(c){const me=this.me,e=this.ev;let m=1e9;if(this.ask>.35&&this.wide&&c.p+c.L/2<me.front-1.2&&c.p>me.p-14&&!['ram','rush','wall'].includes(c.type)&&c.id%5)m=Math.max(c.p+c.L/2,me.p-ME.L/2-.4); // 옆으로 가려고 핸들을 밀고 있으면 옆 차선 뒤차가 틈을 내준다(안 내주는 차도 있다)
+    if(c.p<me.p&&(me.lat-this.la)*this.sg+ME.W/2*Math.cos(me.yaw)+ME.L/2*Math.abs(Math.sin(me.yaw))>LANE-c.W/2-.15)m=me.p-ME.L/2-.1;if(e&&e!==c&&e.q<.6&&e.p>c.p)m=Math.min(m,e.p-e.L/2);return m}
   // 차선 가운데로 붙는다
   lane(c,x){const d=x-(c.lat||0);if(Math.abs(d)<.015){if(c.lat!==x){c.lat=x;c.yaw=0}return}const m=c.moved||0;c.lat=(c.lat||0)+clamp(d,-m*.3,m*.3);c.yaw+=(-clamp(d*.5,-.28,.28)-c.yaw)*Math.min(1,m*.6)}
   // 두 차선 위에서 핸들대로 간다
   weave(dt,hold){const me=this.me,o={p:me.p,lat:me.lat,yaw:me.yaw};this.move(dt,hold);const s=me.p-o.p;
     if(!this.zone){this.zone=1;this.wheel=0;this.on('wheel')}
+    this.ask=this.wheel*this.sg>.2?(this.ask||0)+dt:Math.max(0,(this.ask||0)-dt*2);
     const w=Math.abs(this.wheel)<.08?0:clamp(this.wheel,-1,1);me.yaw+=clamp(-w*.5-me.yaw,-s*.3,s*.3);me.lat-=Math.sin(me.yaw)*s;me.p=o.p+Math.cos(me.yaw)*s;
     const x=me.lat-this.mid0,g=Math.sign(x),over=Math.abs(x)+ME.W/2*Math.cos(me.yaw)+ME.L/2*Math.abs(Math.sin(me.yaw))-(LANE+.12);
     if(over>0){if(-g*me.yaw>.27&&me.v>1.2){me.front=me.p+ME.L/2;this.crash({p:me.front+.1,L:.2,W:3,v:0,lat:me.lat+g,yaw:0,T:{n:'벽'},type:'wall'},'curb');return true}
@@ -561,22 +566,23 @@ export class Sim {
   // 가운데 선을 넘었다: 이제 옆 차선이 내 차선이다
   swap(){const me=this.me,x=this.la+this.sg*LANE,e=this.ev,by=(a,b)=>a.p-b.p;if(e){Object.assign(e,{st:'queue',blink:0,steer:0});(e.q<.5?this.B:this.A).push(e);this.ev=null}
     const old=[...this.C,...(this.back?[this.back]:[]),...this.A].sort(by),B=this.B.sort(by),rear=B.filter(c=>c.p<me.p);this.A=B.filter(c=>c.p>=me.p);this.back=rear.pop()||this.car(me.p-17,{lat:x,v:4});this.C=rear;this.B=old;
-    if(!this.A.length)this.A.push(this.car(me.p+46,{lat:x}));this.la=x;this.sg=-this.sg;this.lanes++;this.still=0;this.next=Math.max(this.next,1.4);this.on('lane')}
+    if(!this.A.length)this.A.push(this.car(me.p+46,{lat:x}));this.la=x;this.sg=-this.sg;this.lanes++;this.ask=0;this.still=0;this.next=Math.max(this.next,1.4);this.on('lane')}
   exitRun(dt,hold,wa,wb){
     const me=this.me,far=me.p<-12?.25:1;this.queue(this.A,wa*far,dt);this.queue(this.B,wb*far,dt);
     if(!this.A.length)this.A.push(this.car(me.p+46,{lat:this.la}));for(const c of this.A)if(c.p>-1)this.lane(c,this.la);for(const c of this.B)this.lane(c,this.la+this.sg*LANE);
     if(this.wide){if(this.weave(dt,hold))return}else{this.move(dt,hold);const c=this.A[0];if(this.nose(c,c.p-c.L/2))return}
     const L=this.A[0],rear=L.p-L.L/2;
     if(this.skid.length&&me.p>this.skid[0]){this.skid.shift();if(!this.ev||this.ev.q<.2)L.halt=1}
-    if(!this.sun&&me.p>TOP-6){this.sun=1;this.say('up')}
+    if(!this.sun&&me.p>TOP-6){this.sun=1;this.pat=clamp(this.pat+OUT.ease,0,100);this.say('up')}
     if(me.p>this.goal){this.over={ok:true};this.on('win');return}
     if(this.ev)this.swerve(dt,rear);
-    else if(me.p>-3&&(this.next-=dt)<=0&&me.p<this.goal-4&&Math.abs(me.lat-this.la)<.5){const t=this.type(false);let c=this.B.findLast(c=>c.p<me.p+1); // 옆 차선 뒤쪽에 있던 차가 넘어오거나, 새로 따라붙는다
+    else if(me.p>-3&&!(this.ask>.2)&&(this.next-=dt)<=0&&me.p<this.goal-4&&Math.abs(me.lat-this.la)<.5){const t=this.type(false);let c=this.B.findLast(c=>c.p<me.p+1); // 옆 차선 뒤쪽에 있던 차가 넘어오거나, 새로 따라붙는다
       if(c){if(Math.abs(c.lat-this.la-LANE*this.sg)>.1){this.next=.4;return}this.B.splice(this.B.indexOf(c),1);c.type=t;c.T=TYPES[t]}else{if(this.B.some(c=>c.p<me.p+5)){this.next=.4;return}c=this.car(me.p-10.5,{type:t,lat:this.la+LANE*this.sg,v:5.5})}Object.assign(c,{q:0,st:'come',sig:this.rnd()<c.T.blink,tries:t==='ram'?2:1,w:0,cue:0});this.ev=c;this.on('come',c)}
   }
   swerve(dt,rear){ // 옆 차선이 안 빠지니까 넘어오는 차
     const c=this.ev,me=this.me,sg=this.sg,nb=this.B.find(b=>b.p>c.p),ahead=Math.min(nb?nb.p-nb.L/2-.8:1e9,this.sideLim(c)-.5),avail=rear-me.front,front=c.p+c.L/2,aim=Math.min(rear-.35-c.q*.35,ahead);
     const o0=[c.p,c.q,c.lat,c.yaw,c.jam||0],nose0=nb?nb.p-nb.L/2-.3:1e9,run=()=>{let d=c.v*dt;if(c.q<.85&&c.p+c.L/2+d>nose0)d=Math.max(0,nose0-c.p-c.L/2);return d};c.w+=dt;c.blink=c.sig&&c.st!=='leave'?-sg:0;
+    if(this.ask>.35&&(c.st==='come'||c.st==='want')&&c.type!=='ram'){c.st='leave';c.w=0} // 내가 먼저 그쪽으로 가려고 하면 물러난다
     if(c.st==='leave'){c.steer*=.9;c.q=Math.max(0,c.q-dt);c.v+=(me.v*.35-c.v)*Math.min(1,dt*3);c.brake=true;c.moved=run();c.p+=c.moved;if(c.p<me.p-9||c.w>5){if(c.p>=me.p-9||this.B.some(b=>b.p<c.p)){Object.assign(c,{q:0,st:'queue',steer:0});this.B.push(c);this.B.sort((a,b)=>a.p-b.p)}this.ev=null;this.next=this.r(...this.D.every)}}
     else{const vt=clamp(this.A[0].v+(aim-front)*1.8,0,7);c.v+=clamp(vt-c.v,-9*dt,5*dt);c.brake=vt<c.v-.1||c.v<.1;c.moved=run();c.p+=c.moved;if(c.q<.5&&c.st==='in'&&front<me.p-1){c.st='leave';c.w=0}} // 내가 앞질러 버리면 포기한다
     const quit=ok=>{c.st='leave';c.w=0;if(ok){this.stat.block++;this.adj(.04);this.pat=clamp(this.pat+4,0,100);this.on('block',c);this.say('block')}};

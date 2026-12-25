@@ -1,12 +1,11 @@
 // 출구: 1번과 2번이 따로 쓰는 2차선 오르막과 지상 도로
 import * as T from 'three';
 import {mergeStatic, flare, radial, snowM} from './cars.js';
-import {LANE, EXITS, TOP} from './sim.js';
+import {LANE, EXITS, TOP, GOAL} from './sim.js';
 const std=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.85,envMapIntensity:.6,...o}),bas=(c,k=1)=>new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(k)});
 const tex=(w,h,f,rep)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;if(rep){t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(...rep)}return t};
 const box=(w,h,d,m,x,y,z,p)=>{const b=new T.Mesh(new T.BoxGeometry(w,h,d),m);b.position.set(x,y,z);p.add(b);return b};
 const arrow=(g,x,y,r,s)=>{g.save();g.translate(x,y);g.rotate(r);g.scale(s,s);g.beginPath();[[0,-30],[26,0],[9,0],[9,30],[-9,30],[-9,0],[-26,0]].forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.fill();g.restore()};
-export const GOAL=34;
 const hu=u=>u<0?0:u<3?-.17*u*u/6:-.17*(u-1.5); // 오르막 높이
 // 하늘 색: 꼭대기, 위, 아래, 지평선, 땅 두 가지
 const SKYC={
@@ -58,20 +57,20 @@ export function makeGround(R){
   // 출구 오르막과 도로(가운데가 x=0, 차선 중심은 ±LANE/2). 지하에서 올라와 z=-TOP에서 지상과 만난다
   const night=new T.Group(),poolM=new T.MeshBasicMaterial({map:radial,color:'#ffcf8f',transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:0});road.add(night);
   let over,portal;{const st=new T.Group();road.add(st);const hw=LANE+.12,wx0=hw+.5,z0=-TOP,gz=-(GOAL+3.6),pz=z0+8;
-    flat(160,100,walk,0,z0-50,-.01,st);for(const s of[-1,1])flat(76,60,walk,s*(wx0+38.1),z0+30,-.01,st);
+    flat(160,190,walk,0,z0-95,-.01,st);for(const s of[-1,1])flat(76,60,walk,s*(wx0+38.1),z0+30,-.01,st);
     const g=new T.PlaneGeometry(wx0*2-.2,9.4,1,40);g.rotateX(-Math.PI/2);const p=g.attributes.position;for(let i=0;i<p.count;i++){const z=p.getZ(i)+z0+4.7;p.setXYZ(i,p.getX(i),hu(z-z0)+.012,z)}g.computeVertexNormals();
     st.add(new T.Mesh(g,wx(std('#ffffff',{map:tex(1024,1024,(g,w,h)=>{g.fillStyle='#8d877a';g.fillRect(0,0,w,h);for(let i=0;i<9000;i++){const v=Math.random();g.fillStyle=v>.5?`rgba(255,255,255,${.10*Math.random()})`:`rgba(0,0,0,${.16*Math.random()})`;g.fillRect(Math.random()*w,Math.random()*h,3,3)}for(let y=0;y<h;y+=32){g.fillStyle='rgba(20,22,24,.32)';g.fillRect(60,y,w-120,8)}g.fillStyle='#e9b93a';g.fillRect(30,0,16,h);g.fillRect(w-46,0,16,h);g.fillStyle='#f1f1ec';for(const y of[60,560])g.fillRect(w/2-9,y,18,300);for(const x of[.27,.73])arrow(g,w*x,h*.5,0,3.4)},[1,1.2])}),true)));
     const conc=std('#cfcac0');for(const s of[-1,1]){box(.3,5,9.4,conc,s*wx0,-1.6,z0+4.7,st);box(.34,.12,8,steel,s*wx0,1.0,z0+4,st);for(let z=z0+1;z<pz;z+=2.2)box(.32,.5,.3,(Math.round((z-z0)/2.2)%2)?dark:yel,s*wx0,.62,z,st)}
     box(wx0*2+.6,1.2,.3,conc,0,2.62,pz,st);box(46,10,8,std('#d8d2c8'),0,8.2,pz+4.1,st);for(let i=-3;i<=3;i++)box(4.2,3.4,.2,std(['#b9402f','#2f6f8f','#d79a2b','#4d7a52'][(i+3)%4]),i*6,8.5,pz-.05,st);
     two(st,0,z0,0,z0-(gz-8));flat(130,9.5,asphalt,0,gz-12.6,.010,st);for(let x=-60;x<60;x+=5)box(2.8,.012,.14,yel,x,.018,gz-12.6,st);
-    for(let z=z0-3;z>gz;z-=7){tree(-wx0-2.4,z,st);tree(wx0+2.4,z-3,st)}for(const[z,s]of[[z0-1,-1],[z0-9,1],[gz-6,-1]])lamp(s*(wx0+1.1),z,s,st);for(let x=-34;x<=34;x+=8.5)tree(x,gz-20,st);
+    for(let z=z0-3;z>gz;z-=7){tree(-wx0-2.4,z,st);tree(wx0+2.4,z-3,st)}const LP=[];for(let z=z0-1,s=-1;z>gz+4;z-=11,s=-s)LP.push([z,s]);LP.push([gz-6,-1]);for(const[z,s]of LP)lamp(s*(wx0+1.1),z,s,st);for(let x=-34;x<=34;x+=8.5)tree(x,gz-20,st);
     for(const s of[-1,1])box(.10,.75,gz*-1+z0,steel,s*(LANE+.95),.55,(z0+gz)/2,st);
     const oz=z0-10;box(8.2,.18,.18,steel,0,5.9,oz,st);for(const s of[-1,1])box(.2,5.9,.2,steel,s*(LANE+1),2.95,oz,st);
     mergeStatic(st,true);{let fg;for(const o of st.children)if(o.material.isMeshStandardMaterial&&o.material.vertexColors)o.material=fg??=wx(o.material.clone())}
     // 치워 놓은 눈더미(눈 오는 날에만 보인다)
     {const b=new T.Group();let s=5;const r=()=>(s=(s*48271)%2147483647)/2147483647;for(let z=pz-1.5;z>gz-3;z-=2.7)for(const k of[-1,1]){const m=new T.Mesh(new T.SphereGeometry(1,12,7),snowM);m.scale.set(.42+r()*.35,.22+r()*.28,1.1+r()*.9);m.position.set(k*(wx0+.75+r()*.25),.02,z-r());b.add(m)}mergeStatic(b);road.add(b)}
     // 밤: 가로등 빛
-    for(const[z,k]of[[z0-1,-1],[z0-9,1],[gz-6,-1]]){const x=k*(wx0+1.6)-k*1.3,f=flare('#ffdba0',3.4,1);f.position.set(x,5.3,z);night.add(f);const m=new T.Mesh(new T.PlaneGeometry(9,9),poolM);m.rotation.x=-Math.PI/2;m.position.set(x*.8,.05,z);night.add(m)}
+    for(const[z,k]of LP){const x=k*(wx0+1.6)-k*1.3,f=flare('#ffdba0',3.4,1);f.position.set(x,5.3,z);night.add(f);const m=new T.Mesh(new T.PlaneGeometry(9,9),poolM);m.rotation.x=-Math.PI/2;m.position.set(x*.8,.05,z);night.add(m)}
     over=[1,2].map(x=>sign(4.6,1.62,signT(x,true),0,5.0,oz+.14,road));
     portal=[1,2].map(x=>sign(6.2,.86,tex(1480,205,(g,w,h)=>{g.fillStyle='#0b6a42';g.fillRect(0,0,w,h);g.strokeStyle='#fff';g.lineWidth=7;g.strokeRect(9,9,w-18,h-18);g.fillStyle='#fff';g.textAlign='left';g.font='130px "Do Hyeon"';g.fillText(EXITS[x].n,190,148);g.font='84px "Do Hyeon"';g.fillText(EXITS[x].to,690,134);arrow(g,105,h/2,0,2.4)}),0,2.6,pz+.17,road));}
   {const st=new T.Group();for(const o of[...sky.children])if(o!==dome)st.add(o);mergeStatic(st,true);sky.add(st)}
